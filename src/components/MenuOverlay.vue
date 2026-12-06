@@ -46,15 +46,15 @@ const { isVisible, toggleVisibility } = useCollapsible(true);
   position: absolute;
   top: 10px;
   left: 10px;
-  background-color: #2c2c2c;
-  border: 1px solid #444;
+  background-color: var(--color-panel);
+  border: 1px solid var(--color-border-subtle);
   padding: 10px;
   z-index: 1000;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  color: #f0f0f0;
-  border-radius: 5px;
+  color: var(--color-text);
+  border-radius: var(--radius);
   transition: padding 0.2s ease-in-out, background-color 0.2s ease-in-out, border-color 0.2s ease-in-out;
   min-width: fit-content;
 }
@@ -98,7 +98,7 @@ const { isVisible, toggleVisibility } = useCollapsible(true);
 
 .submenu-divider {
   border: none;
-  border-top: 1px solid #444;
+  border-top: 1px solid var(--color-border-subtle);
   margin: 5px 0;
 }
 </style>

@@ -1,15 +1,50 @@
 @import '@vue-flow/core/dist/style.css';
 
-/* import the default theme, this is optional but generally recommended */
-/* @import '@vue-flow/core/dist/theme-default.css'; */
+/*
+ * Global theme. Components should use these variables instead of hex values.
+ * The palette comes from the colors already repeated across component styles.
+ */
 :root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  /* Surfaces, darkest to lightest */
+  --color-bg-deep: #1a1a1a;      /* menu blocks, icon buttons */
+  --color-bg: #242424;
+  --color-panel: #2c2c2c;        /* menu overlay */
+  --color-surface: #333;         /* inputs, small readouts */
+  --color-border-subtle: #444;   /* dividers, panel border */
+  --color-border: #555;          /* input borders */
+
+  /* Text */
+  --color-text: #f0f0f0;
+  --color-text-strong: #fff;     /* text on colored buttons */
+  --color-text-muted: #aaa;
+
+  /* Actions */
+  --color-primary: #007bff;
+  --color-primary-hover: #0056b3;
+  --color-success: #28a745;      /* save, load, render, generate */
+  --color-success-hover: #218838;
+  --color-secondary: #6c757d;    /* upload, download, snap, +/- */
+  --color-secondary-hover: #5a6268;
+  --color-danger: #dc3545;
+  --color-danger-hover: #c82333;
+  --color-warning: #ffb347;
+
+  /* Light chips (example graphs) */
+  --color-chip-bg: #e3f2fd;
+  --color-chip-bg-hover: #bbdefb;
+  --color-chip-text: #1976d2;
+
+  --radius: 4px;
+  --radius-pill: 16px;
+  --font-sans: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+
+  font-family: var(--font-sans);
   line-height: 1.5;
   font-weight: 400;
 
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
+  color-scheme: dark;
+  color: var(--color-text);
+  background-color: var(--color-bg);
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -17,26 +52,12 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-a:hover {
-  color: #535bf2;
-}
-
 body {
   margin: 0;
-  display: flex;
-  place-items: center;
-  min-width: 320px;
-  min-height: 100vh;
 }
 
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
+#app {
+  text-align: center;
 }
 
 h4, h5 {
@@ -45,45 +66,20 @@ h4, h5 {
 }
 
 button {
-  background-color: #007bff;
-  color: white;
+  background-color: var(--color-primary);
+  color: var(--color-text-strong);
   border: none;
   padding: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius);
   cursor: pointer;
   transition: background-color 0.2s ease;
 }
 
 button:hover {
-  background-color: #0056b3;
+  background-color: var(--color-primary-hover);
 }
 
 button:focus,
 button:focus-visible {
   outline: 4px auto -webkit-focus-ring-color;
-}
-
-.card {
-  padding: 2em;
-}
-
-#app {
-  max-width: 100vw;
-  margin: 0 auto;
-  text-align: center;
-}
-
-/* Removed custom reverse edge animation overrides to use default Vue Flow animations */
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
-  }
-  a:hover {
-    color: #747bff;
-  }
-  button {
-    background-color: #f9f9f9;
-  }
 }

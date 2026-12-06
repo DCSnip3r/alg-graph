@@ -92,33 +92,33 @@ const {
 }
 
 .save-graph-button {
-  background-color: #28a745; /* Green background */
-  color: white;
+  background-color: var(--color-success);
+  color: var(--color-text-strong);
   border: none;
   padding: 4px 8px; /* Match the height of action buttons */
   font-size: 0.9em;
-  border-radius: 4px;
+  border-radius: var(--radius);
   cursor: pointer;
   transition: background-color 0.2s ease;
 }
 
 .save-graph-button:hover {
-  background-color: #218838; /* Darker green on hover */
+  background-color: var(--color-success-hover);
 }
 
 .save-feedback {
   width: 100%;
   padding: 5px;
   margin-top: 5px;
-  border-radius: 3px;
+  border-radius: var(--radius);
   font-size: 0.9em;
   text-align: center;
   box-sizing: border-box;
 }
 
 .save-feedback.success {
-  background-color: #28a745;
-  color: white;
+  background-color: var(--color-success);
+  color: var(--color-text-strong);
 }
 
 .saved-graph-section {
@@ -128,7 +128,7 @@ const {
 .upload-graph-section {
   margin-top: 15px;
   padding-top: 15px;
-  border-top: 1px solid #444;
+  border-top: 1px solid var(--color-border-subtle);
 }
 
 .saved-graph-entry {
@@ -147,16 +147,16 @@ const {
 }
 
 .load-button {
-  background-color: #218838; /* Dark green background */
-  color: white;
+  background-color: var(--color-success);
+  color: var(--color-text-strong);
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius);
   cursor: pointer;
   transition: background-color 0.2s ease;
 }
 
 .load-button:hover {
-  background-color: #1e7e34; /* Darker green on hover */
+  background-color: var(--color-success-hover);
 }
 
 .upload-graph-section {
@@ -164,36 +164,36 @@ const {
 }
 
 .upload-button {
-  background-color: #6c757d; /* Grey background */
-  color: white;
+  background-color: var(--color-secondary);
+  color: var(--color-text-strong);
   border: none;
   padding: 8px 12px;
   font-size: 0.9em;
-  border-radius: 4px;
+  border-radius: var(--radius);
   cursor: pointer;
   transition: background-color 0.2s ease;
   width: 100%;
 }
 
 .upload-button:hover {
-  background-color: #5a6268; /* Darker grey on hover */
+  background-color: var(--color-secondary-hover);
 }
 
 .download-button {
-  background-color: #17a2b8;
-  color: white;
+  background-color: var(--color-secondary);
+  color: var(--color-text-strong);
 }
 
 .download-button:hover {
-  background-color: #138496;
+  background-color: var(--color-secondary-hover);
 }
 
 .delete-button {
-  background-color: #dc3545;
+  background-color: var(--color-danger);
 }
 
 .delete-button:hover {
-  background-color: #c82333;
+  background-color: var(--color-danger-hover);
 }
 
 .example-graphs-section {
@@ -219,11 +219,11 @@ const {
 
 .example-graph-chip-button {
   display: inline-block;
-  background: #e3f2fd;
+  background: var(--color-chip-bg);
   border: none;
-  color: #1976d2;
+  color: var(--color-chip-text);
   padding: 2px 10px;
-  border-radius: 16px;
+  border-radius: var(--radius-pill);
   font-size: 0.95em;
   cursor: pointer;
   white-space: nowrap;
@@ -236,8 +236,8 @@ const {
 }
 
 .example-graph-chip-button:hover {
-  background: #bbdefb;
-  color: #0d47a1;
+  background: var(--color-chip-bg-hover);
+  color: var(--color-chip-text);
 }
 
 </style>

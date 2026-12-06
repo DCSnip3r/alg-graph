@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Vite writes these while loading the config; left behind if it crashes
+vite.config.*.timestamp-*

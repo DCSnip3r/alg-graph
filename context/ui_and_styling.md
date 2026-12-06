@@ -19,6 +19,7 @@ The tree generator is a separate modal ([TreeGeneratorModal.vue](../src/componen
 
 ## Styling
 
-- Global: [style.css](../src/style.css) is the Vite starter stylesheet plus the Vue Flow base CSS import. It defines no theme variables.
-- Every component has its own `<style scoped>` block with hard-coded hex colors (green `#4CAF50` buttons, dark grays `#333`/`#444`, etc.).
+- Global: [style.css](../src/style.css) defines the theme as CSS variables on `:root` (surfaces, text, primary/accent/danger, radius, font) plus base `button` styles. The app is dark-only (`color-scheme: dark`).
+- The menu (MenuOverlay, the three submenus, PartitionBlock) uses only the variables. Near-duplicate shades in the menu were merged when it was moved over.
+- Still hard-coded: [TwistyNode.vue](../src/components/TwistyNode.vue), the edge components, [TreeGeneratorModal.vue](../src/components/TreeGeneratorModal.vue), [ForceGraph3D.vue](../src/components/ForceGraph3D.vue), and the unused submenus.
 - Edge label colors are computed in [useColorUtils.ts](../src/composables/useColorUtils.ts).

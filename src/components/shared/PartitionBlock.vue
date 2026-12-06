@@ -47,10 +47,10 @@ const toggle = () => {
 
 <style scoped>
 .partition-block {
-  background: #1f1f1f;
+  background: var(--color-bg-deep);
   padding: 8px 10px 10px;
-  border-radius: 6px;
-  box-shadow: 0 0 0 1px #2e2e2e inset;
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 1px var(--color-panel) inset;
   margin: 8px 4px;
 }
 

@@ -1,6 +1,5 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import AlgGraph from '../components/AlgGraph.vue';
-import ForceGraph3D from '../components/ForceGraph3D.vue';
 
 const routes = [
   {
@@ -11,7 +10,8 @@ const routes = [
   {
     path: '/3d',
     name: 'ForceGraph3D',
-    component: ForceGraph3D,
+    // Lazy so the 3D/VR libraries stay out of the 2D editor's initial load.
+    component: () => import('../components/ForceGraph3D.vue'),
   },
 ];
 

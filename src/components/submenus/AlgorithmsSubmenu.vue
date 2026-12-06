@@ -165,8 +165,8 @@ function onInvertAlg(algEntry: { algorithm: string, name: string, color: string 
   font-weight: bold;
   margin-right: 0.5em;
   cursor: pointer;
-  color: #fff;
-  background: #c00;
+  color: var(--color-text-strong);
+  background: var(--color-danger);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -186,12 +186,12 @@ function onInvertAlg(algEntry: { algorithm: string, name: string, color: string 
   font-size: 0.8em;
   margin-right: 0.5em;
   cursor: pointer;
-  color: #fff;
+  color: var(--color-text-strong);
   display: flex;
   align-items: center;
   justify-content: center;
   transition: filter 0.2s;
-  background: #222;
+  background: var(--color-bg-deep);
 }
 .mirror-btn:hover,
 .invert-btn:hover {
@@ -199,30 +199,30 @@ function onInvertAlg(algEntry: { algorithm: string, name: string, color: string 
 }
 
 .algorithm-entry:hover {
-  border-color: #555;
+  border-color: var(--color-border);
 }
 
 .algorithm-entry input[type="text"] {
   flex-grow: 1;
   padding: 5px;
-  background-color: #333;
-  color: #f0f0f0;
-  border: 1px solid #555;
-  border-radius: 3px;
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
 }
 
 .algorithm-entry input[type="text"]::placeholder {
-  color: #888;
+  color: var(--color-text-muted);
 }
 
 .algorithm-entry input[type="color"] {
   padding: 0;
-  border: 1px solid #555;
-  border-radius: 3px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
   width: 30px;
   height: 30px;
   cursor: pointer;
-  background-color: #333;
+  background-color: var(--color-surface);
 }
 
 .subsection {
@@ -236,7 +236,7 @@ function onInvertAlg(algEntry: { algorithm: string, name: string, color: string 
 }
 
 .description {
-  color: #aaa;
+  color: var(--color-text-muted);
   font-size: 0.85rem;
   margin-bottom: 10px;
   line-height: 1.4;
@@ -244,16 +244,16 @@ function onInvertAlg(algEntry: { algorithm: string, name: string, color: string 
 
 .generate-tree-btn {
   padding: 5px;
-  background-color: #4CAF50;
-  color: white;
+  background-color: var(--color-success);
+  color: var(--color-text-strong);
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius);
   cursor: pointer;  font-size: 0.75rem;
   transition: background-color 0.2s;
 }
 
 .generate-tree-btn:hover {
-  background-color: #45a049;
+  background-color: var(--color-success-hover);
 }
 
 .setting-item {

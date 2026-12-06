@@ -5,7 +5,7 @@ last-verified: 2026-12-06
 
 # 3D view
 
-"Render in 3D" copies the 2D graph into [graphDataStore.ts](../src/stores/graphDataStore.ts) and routes to `/3d` ([AlgGraph.vue](../src/components/AlgGraph.vue) → [ForceGraph3D.vue](../src/components/ForceGraph3D.vue)). The store is not persisted, so a refresh on `/3d` shows an empty graph.
+"Render in 3D" copies the 2D graph into [graphDataStore.ts](../src/stores/graphDataStore.ts) and routes to `/3d` ([AlgGraph.vue](../src/components/AlgGraph.vue) → [ForceGraph3D.vue](../src/components/ForceGraph3D.vue)). The route is lazy-loaded, so the 3D/VR libraries (~3 MB) load only when it opens. Keep them out of anything the 2D editor imports. The store is not persisted, so a refresh on `/3d` shows an empty graph.
 
 ## Pieces
 
