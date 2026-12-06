@@ -15,9 +15,8 @@ last-verified: 2026-12-06
 
 ## XR path
 
-[vue-force-graph](https://github.com/zjfcool/vue-force-graph) already ships `VueForceGraphVR` (wraps [3d-force-graph-vr](https://github.com/vasturiano/3d-force-graph-vr), A-Frame/WebXR) and `VueForceGraphAR` (AR.js marker-based). A-Frame 1.7 is already in `node_modules` as a transitive dep. Both accept `nodeThreeObject`, so the cube factory should carry over.
+Planned as a separate `/vr` route: see the [VR route handoff](handoffs/vr_route.md).
 
-Things to check when trying it:
-- The cube objects are owned by hidden TwistyPlayers that render with their own WebGL context. Inserting the same `Object3D` into A-Frame's scene reparents it, so the hidden players may stop animating or fight over it.
-- The camera billboarding in `applyRotationToCubes` reads the force graph's camera. In VR the headset owns the camera.
-- `VueForceGraphAR` is marker-based and probably the wrong fit for glasses. VR mode via `immersive-vr`, or `immersive-ar` passthrough if the A-Frame version supports it, is the likelier route.
+[vue-force-graph](https://github.com/zjfcool/vue-force-graph) already ships `VueForceGraphVR` (wraps [3d-force-graph-vr](https://github.com/vasturiano/3d-force-graph-vr), A-Frame/WebXR) and `VueForceGraphAR` (AR.js marker-based). A-Frame 1.7 is already in `node_modules` as a transitive dep. Both accept `nodeThreeObject`, but A-Frame bundles its own three.js fork (`super-three` 0.173.5) while cubing.js objects come from the app's three 0.181, so the cube factory may not carry over as is. The handoff lists the risks in test order.
+
+`VueForceGraphAR` is marker-based and probably the wrong fit for glasses.
