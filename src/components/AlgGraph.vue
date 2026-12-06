@@ -86,6 +86,11 @@ function handleRender3D() {
   router.push('/3d');
 }
 
+function handleRenderVR() {
+  graphDataStore.setGraphData(nodes.value, edges.value);
+  router.push('/vr');
+}
+
 // Tree Generator
 const { generateTree } = useTreeGenerator();
 const isTreeGeneratorOpen = ref(false);
@@ -272,6 +277,7 @@ onMounted(() => {
       @snap-to-grid-request="handleSnapToGrid"
       @scale-graph-request="handleScaleGraph"
       @render-3d-request="handleRender3D"
+      @render-vr-request="handleRenderVR"
       @open-tree-generator="openTreeGenerator"
     />
     <TreeGeneratorModal

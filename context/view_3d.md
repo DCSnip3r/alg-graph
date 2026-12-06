@@ -13,10 +13,14 @@ last-verified: 2026-12-06
 - [twisty3DNodeFactory.ts](../src/utils/twisty3DNodeFactory.ts): makes one hidden `TwistyPlayer` per alg, pulls its three.js object via `experimentalCurrentThreeJSPuzzleObject()`, and caches it. `nodeThreeObject` must be synchronous, so everything is preloaded before the graph mounts.
 - [ForceGraph3D.vue](../src/components/ForceGraph3D.vue): renders `VueForceGraph3D`, billboards every cube toward the camera each frame, Shift+drag applies a shared extra rotation (stored in display settings).
 
-## XR path
+## VR route
 
-Planned as a separate `/vr` route: see the [VR route handoff](handoffs/vr_route.md).
+"Render in VR" does the same handoff and routes to `/vr` ([ForceGraphVR.vue](../src/components/ForceGraphVR.vue)), which renders `VueForceGraphVR` (wraps [3d-force-graph-vr](https://github.com/vasturiano/3d-force-graph-vr), A-Frame 1.7/WebXR). Built from the [VR route handoff](handoffs/vr_route.md). Not yet tested on a headset.
 
-[vue-force-graph](https://github.com/zjfcool/vue-force-graph) already ships `VueForceGraphVR` (wraps [3d-force-graph-vr](https://github.com/vasturiano/3d-force-graph-vr), A-Frame/WebXR) and `VueForceGraphAR` (AR.js marker-based). A-Frame 1.7 is already in `node_modules` as a transitive dep. Both accept `nodeThreeObject`, but A-Frame bundles its own three.js fork (`super-three` 0.173.5) while cubing.js objects come from the app's three 0.181, so the cube factory may not carry over as is. The handoff lists the risks in test order.
+- Cubes come from the same factory and preload. A-Frame bundles its own three.js fork (`super-three` 0.173.5) while the cubes come from three 0.181. `aframe-forcegraph-component` already builds its default nodes and links with three 0.181 (via `three-forcegraph`) inside A-Frame's scene, so mixing copies is the library's normal path, not something new here.
+- Billboarding runs as an A-Frame component tick (`cube-billboard` on the `a-scene`), because `window.requestAnimationFrame` does not fire during a WebXR session. Cubes face the headset plus the Shift+drag rotation saved from the 3D view. There is no Shift+drag in VR.
+- Node and link labels appear when the mouse or a controller laser points at them (3d-force-graph-vr tooltip text attached to the camera). Edge labels are not shown permanently.
+- The `exit-vr` event on the scene routes back to `/`. Outside VR the page has a close button and A-Frame's own VR button (bottom right).
+- 3d-force-graph-vr keeps its default scale: camera 300 units from the origin, cubes scaled ×5. In a headset this may read as a large, distant graph. Scaling the `forcegraph` entity is the likely fix if so.
 
-`VueForceGraphAR` is marker-based and probably the wrong fit for glasses.
+`VueForceGraphAR` (AR.js, marker-based) is probably the wrong fit for glasses.
