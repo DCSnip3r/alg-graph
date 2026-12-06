@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia';
 beforeEach(() => {
   setActivePinia(createPinia());
 });
-import { useAlg } from '../../src/composables/useAlg';
+import { useAlg, combineAlgs } from '../../src/composables/useAlg';
 import { Alg } from 'cubing/alg';
 
 describe('algMovesToArray', () => {
@@ -198,5 +198,30 @@ describe('isDoubleTurn', () => {
     expect(isDoubleTurn("'")).toBe(false);
     expect(isDoubleTurn(new Alg("R"))).toBe(false);
     expect(isDoubleTurn(new Alg("U"))).toBe(false);
+  });
+});
+
+describe('combineAlgs', () => {
+  it('cancels across commutator brackets', () => {
+    expect(combineAlgs("R U R' U'", "[R, U]'")).toBe('');
+  });
+
+  it('expands conjugates and commutators into plain moves', () => {
+    expect(combineAlgs('U', '[F: [R, U]]')).toBe("U F R U R' U' F'");
+  });
+
+  it('wraps turns mod 4', () => {
+    expect(combineAlgs('R2', '(R U)2')).toBe("R' U R U");
+    expect(combineAlgs('U2', 'U2')).toBe('');
+    expect(combineAlgs('R', 'R R')).toBe("R'");
+  });
+
+  it('cancels through the opposite face', () => {
+    expect(combineAlgs('R L', "R'")).toBe('L');
+  });
+
+  it('handles empty parent and step', () => {
+    expect(combineAlgs('', "R U R'")).toBe("R U R'");
+    expect(combineAlgs("R U R'", '')).toBe("R U R'");
   });
 });

@@ -12,7 +12,7 @@ import SpecialEdge from './SpecialEdge.vue';
 import ConfluenceEdge from './ConfluenceEdge.vue';
 import MenuOverlay from './MenuOverlay.vue';
 import TreeGeneratorModal from './TreeGeneratorModal.vue';
-import { Alg } from 'cubing/alg'; // Import the Alg class
+import { combineAlgs } from '../composables/useAlg';
 
 import { useNodeConfluence } from '../composables/useNodeConfluence';
 import { useAutoLayout } from '../composables/useAutoLayout';
@@ -156,7 +156,7 @@ onConnect((connection) => {
 
   if (sourceNode && targetNode && connection.targetHandle === targetNode.data.targetHandleId) {
     const rawAlgForEdge = targetNode.data.rawAlgorithm || ''; 
-    const newCombinedAlg = new Alg(sourceNode.data.alg || '').concat(new Alg(rawAlgForEdge)).experimentalSimplify({ cancel: true }).toString();
+    const newCombinedAlg = combineAlgs(sourceNode.data.alg || '', rawAlgForEdge);
 
     // console.log('[AlgGraph] Updating node', targetNode.id, 'with new algorithm:', newCombinedAlg);
     updateNodeData(targetNode.id, {

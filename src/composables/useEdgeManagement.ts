@@ -1,5 +1,5 @@
 import type { Edge } from '@vue-flow/core';
-import { Alg } from 'cubing/alg';
+import { combineAlgs } from './useAlg';
 import { useNodeConfluence } from './useNodeConfluence';
 
 export function useEdgeManagement({ edges, nodes, findNode, updateNodeData, updateNodePosition, addEdges }: any) {
@@ -17,9 +17,7 @@ export function useEdgeManagement({ edges, nodes, findNode, updateNodeData, upda
     const targetNode = findNode(edge.target);
 
     if (sourceNode && targetNode && edge.targetHandle === targetNode.data.targetHandleId) {
-      const sourceAlg = new Alg(sourceNode.data.alg || '');
-      const edgeSegmentAlg = new Alg(newAlgorithm);
-      const newTargetCombinedAlg = sourceAlg.concat(edgeSegmentAlg).experimentalSimplify({ cancel: true }).toString();
+      const newTargetCombinedAlg = combineAlgs(sourceNode.data.alg || '', newAlgorithm);
 
   updateNodeData(targetNode.id, { alg: newTargetCombinedAlg, label: newTargetCombinedAlg, rawAlgorithm: newAlgorithm });
 

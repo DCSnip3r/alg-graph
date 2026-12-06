@@ -1,4 +1,5 @@
 import { Alg } from 'cubing/alg';
+import { combineAlgs } from './useAlg';
 import type { Node, Edge } from '@vue-flow/core';
 
 interface TreeGeneratorConfig {
@@ -170,7 +171,7 @@ export function useTreeGenerator() {
 
     // Compute the combined algorithm
     const parentAlg = parentNode.data.alg || '';
-    const combinedAlg = new Alg(parentAlg).concat(parsedAlg).experimentalSimplify({ cancel: true }).toString();
+    const combinedAlg = combineAlgs(parentAlg, parsedAlg);
 
     // Update node with combined algorithm
     updateNodeData(newNodeId, {
@@ -266,7 +267,7 @@ export function useTreeGenerator() {
 
     // Compute U's accumulated algorithm
     const parentAlg = parentNode.data.alg || '';
-    const uCombinedAlg = new Alg(parentAlg).concat(new Alg('U')).experimentalSimplify({ cancel: true }).toString();
+    const uCombinedAlg = combineAlgs(parentAlg, 'U');
     updateNodeData(uNodeId, { alg: uCombinedAlg, label: uCombinedAlg });
     await delay(50);
 
@@ -327,7 +328,7 @@ export function useTreeGenerator() {
     addEdges([uPrimeEdge]);
 
     // Compute U' accumulated algorithm
-    const uPrimeCombinedAlg = new Alg(parentAlg).concat(new Alg("U'")).experimentalSimplify({ cancel: true }).toString();
+    const uPrimeCombinedAlg = combineAlgs(parentAlg, "U'");
     updateNodeData(uPrimeNodeId, { alg: uPrimeCombinedAlg, label: uPrimeCombinedAlg });
     await delay(50);
 
@@ -394,7 +395,7 @@ export function useTreeGenerator() {
 
       // Compute U2's accumulated algorithm from U path
       const uAlg = currentUNode.data.alg || '';
-      const u2CombinedAlg = new Alg(uAlg).concat(new Alg('U')).experimentalSimplify({ cancel: true }).toString();
+      const u2CombinedAlg = combineAlgs(uAlg, 'U');
       updateNodeData(u2NodeId, { alg: u2CombinedAlg, label: u2CombinedAlg });
       await delay(50);
 

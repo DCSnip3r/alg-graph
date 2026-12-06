@@ -22,9 +22,10 @@
         <div class="levels-section">
           <h3>Algorithm Levels</h3>
           <p class="help-text">
-            Enter algorithms for each level (comma-separated). 
+            Enter one algorithm per line for each level. Any cubing.js notation works, including
+            commutators and conjugates like <code>[R, U]</code> or <code>[F: [R, U]]</code>.
             The generator will create all permutations, checking for confluence at each step.
-            Add a semicolon (;) after an algorithm to disable future branching from that alg (e.g. R U R';, R' U' R, F U R'). 
+            End a line with a semicolon (;) to stop future branching from that alg (e.g. <code>R U R';</code>).
           </p>
           <p class="help-text special-pattern-hint">
             <strong>Special pattern:</strong> Use <code>U_branch</code> to create a U-U'-U2 cluster structure, 
@@ -43,13 +44,13 @@
                 Remove
               </button>
             </div>
-            <input
+            <textarea
               v-model="levels[index]"
-              type="text"
-              class="form-control"
-              placeholder="e.g., R U R';, R' U' R, F U R' or U_branch"
+              class="form-control level-input"
+              rows="3"
+              :placeholder="'R U R\';\n[R, U]\nU_branch'"
               @input="validateLevel(index)"
-            />
+            ></textarea>
             <div v-if="levelErrors[index]" class="error-message">
               {{ levelErrors[index] }}
             </div>
@@ -166,14 +167,15 @@ const selectedRootNode = computed(() => {
   return props.availableNodes.find(n => n.id === selectedRootNodeId.value);
 });
 
-const parsedLevels = computed(() => {
-  return levels.value.map(levelStr => {
-    return levelStr
-      .split(',')
-      .map(s => s.trim())
-      .filter(s => s.length > 0);
-  });
-});
+// One alg per line; commas belong to cubing.js notation (e.g. [R, U]).
+function splitLevel(levelStr: string): string[] {
+  return levelStr
+    .split(/\r?\n/)
+    .map(s => s.trim())
+    .filter(s => s.length > 0);
+}
+
+const parsedLevels = computed(() => levels.value.map(splitLevel));
 
 const previewStats = computed(() => {
   if (!selectedRootNodeId.value || parsedLevels.value.length === 0) {
@@ -211,7 +213,9 @@ function addLevel() {
 
 function removeLevel(index: number) {
   levels.value.splice(index, 1);
-  delete levelErrors.value[index];
+  // Errors are keyed by index, so re-validate everything after the shift.
+  levelErrors.value = {};
+  levels.value.forEach((_, i) => validateLevel(i));
 }
 
 function validateLevel(index: number) {
@@ -221,8 +225,8 @@ function validateLevel(index: number) {
     return;
   }
 
-  const algs = levelStr.split(',').map(s => s.trim()).filter(s => s.length > 0);
-  
+  const algs = splitLevel(levelStr);
+
   // Try to parse each algorithm (after removing terminal marker)
   for (const algStr of algs) {
     // Skip validation for special patterns like U_branch
@@ -236,7 +240,7 @@ function validateLevel(index: number) {
       new Alg(cleanAlg);
     } catch (e) {
       // Show clean algorithm without semicolon in error message
-      levelErrors.value[index] = `Invalid algorithm: ${cleanAlg}. You may be missing a comma after a semicolon (;,)`;
+      levelErrors.value[index] = `Invalid algorithm: ${cleanAlg}`;
       return;
     }
   }
@@ -259,15 +263,7 @@ function addAlgorithmToLevel(algorithm: string) {
   // Add to the last level (largest numbered level)
   const lastLevelIndex = levels.value.length - 1;
   const currentValue = levels.value[lastLevelIndex].trim();
-  
-  // Add comma if there's already content
-  if (currentValue.length > 0 && !currentValue.endsWith(',')) {
-    levels.value[lastLevelIndex] = currentValue + ', ' + algorithm;
-  } else if (currentValue.endsWith(',')) {
-    levels.value[lastLevelIndex] = currentValue + algorithm;
-  } else {
-    levels.value[lastLevelIndex] = algorithm;
-  }
+  levels.value[lastLevelIndex] = currentValue ? `${currentValue}\n${algorithm}` : algorithm;
   
   // Validate the updated level
   validateLevel(lastLevelIndex);
@@ -413,6 +409,11 @@ defineExpose({
   border: 1px solid #555;
   border-radius: 4px;
   font-size: 1rem;
+}
+
+.level-input {
+  font-family: monospace;
+  resize: vertical;
 }
 
 .form-control:focus {

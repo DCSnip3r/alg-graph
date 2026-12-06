@@ -1,5 +1,26 @@
 import { Alg } from 'cubing/alg';
+import { cube3x3x3 } from 'cubing/puzzles';
 import { useDisplaySettingsStore } from '../stores/displaySettingsStore';
+
+const SIMPLIFY_3X3 = {
+  cancel: true,
+  puzzleSpecificSimplifyOptions: cube3x3x3.puzzleSpecificSimplifyOptions,
+};
+
+/** Expands commutators, conjugates and repeats into plain moves. */
+function flattenAlg(alg: string | Alg): Alg {
+  const parsed = typeof alg === 'string' ? new Alg(alg) : alg;
+  return new Alg(Array.from(parsed.experimentalLeafMoves(), m => m.toString()).join(' '));
+}
+
+/**
+ * Appends `step` to `parent` and simplifies with 3x3 rules: bracket notation is
+ * expanded so moves cancel across it, turns wrap mod 4 (R2 R → R'), and moves
+ * cancel through the opposite face (R L R' → L).
+ */
+export function combineAlgs(parent: string | Alg, step: string | Alg): string {
+  return flattenAlg(parent).concat(flattenAlg(step)).experimentalSimplify(SIMPLIFY_3X3).toString();
+}
 
 export function useAlg() {
 
@@ -188,6 +209,7 @@ const mirrorAlg = (algOrString: string | Alg, swapPair: [string, string]): Alg =
     getMoveFace,
     isDoubleTurn,
     isConfluent,
+    combineAlgs,
   }
 }
 
