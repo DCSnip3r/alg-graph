@@ -13,11 +13,14 @@ last-verified: 2026-12-06
 - [twisty3DNodeFactory.ts](../src/utils/twisty3DNodeFactory.ts): makes one hidden `TwistyPlayer` per alg, pulls its three.js object via `experimentalCurrentThreeJSPuzzleObject()`, and caches it. `nodeThreeObject` must be synchronous, so everything is preloaded before the graph mounts.
 - [ForceGraph3D.vue](../src/components/ForceGraph3D.vue): renders `VueForceGraph3D`, billboards every cube toward the camera each frame, Shift+drag applies a shared extra rotation (stored in display settings).
 
-## XR path
+## VR route
 
-[vue-force-graph](https://github.com/zjfcool/vue-force-graph) already ships `VueForceGraphVR` (wraps [3d-force-graph-vr](https://github.com/vasturiano/3d-force-graph-vr), A-Frame/WebXR) and `VueForceGraphAR` (AR.js marker-based). A-Frame 1.7 is already in `node_modules` as a transitive dep. Both accept `nodeThreeObject`, so the cube factory should carry over.
+"Render in VR" does the same handoff and routes to `/vr` ([ForceGraphVR.vue](../src/components/ForceGraphVR.vue)), which renders `VueForceGraphVR` (wraps [3d-force-graph-vr](https://github.com/vasturiano/3d-force-graph-vr), A-Frame 1.7/WebXR). Built from the [VR route handoff](handoffs/vr_route.md). Not yet tested on a headset.
 
-Things to check when trying it:
-- The cube objects are owned by hidden TwistyPlayers that render with their own WebGL context. Inserting the same `Object3D` into A-Frame's scene reparents it, so the hidden players may stop animating or fight over it.
-- The camera billboarding in `applyRotationToCubes` reads the force graph's camera. In VR the headset owns the camera.
-- `VueForceGraphAR` is marker-based and probably the wrong fit for glasses. VR mode via `immersive-vr`, or `immersive-ar` passthrough if the A-Frame version supports it, is the likelier route.
+- Cubes come from the same factory and preload. A-Frame bundles its own three.js fork (`super-three` 0.173.5) while the cubes come from three 0.181. `aframe-forcegraph-component` already builds its default nodes and links with three 0.181 (via `three-forcegraph`) inside A-Frame's scene, so mixing copies is the library's normal path, not something new here.
+- Cubes are not billboarded. They keep the factory's orientation, so they stay fixed relative to the space while the user moves around them. The 3D view's billboarding and Shift+drag rotation are desktop workarounds and are not carried into VR (XR has no Shift+drag equivalent). Note that `window.requestAnimationFrame` does not fire during a WebXR session, so any future per-frame cube logic in VR needs an A-Frame component tick.
+- Node and link labels appear when the mouse or a controller laser points at them (3d-force-graph-vr tooltip text attached to the camera). Edge labels are not shown permanently.
+- The `exit-vr` event on the scene routes back to `/`. Outside VR the page has a close button and A-Frame's own VR button (bottom right).
+- 3d-force-graph-vr keeps its default scale: camera 300 units from the origin, cubes scaled ×5. In a headset this may read as a large, distant graph. Scaling the `forcegraph` entity is the likely fix if so.
+
+`VueForceGraphAR` (AR.js, marker-based) is probably the wrong fit for glasses.

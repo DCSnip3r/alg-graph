@@ -12,9 +12,14 @@
                 🎨 Render in 3D
               </button>
             </div>
+            <div class="row">
+              <button @click="emit('render-vr-request')" class="render-3d-button" aria-label="Render graph in VR" title="Open VR Force Graph Viewer">
+                🥽 Render in VR
+              </button>
+            </div>
           </div>
           <div class="desc-col">
-            <p class="help-inline">Opens an interactive 3D force-directed graph visualization of your current graph.</p>
+            <p class="help-inline">Opens an interactive 3D force-directed graph visualization of your current graph. VR opens the same graph in an immersive WebXR view for a headset browser.</p>
           </div>
         </div>
       </PartitionBlock>
@@ -144,7 +149,7 @@ import CollapsibleHeader from '../shared/CollapsibleHeader.vue';
 import PartitionBlock from '../shared/PartitionBlock.vue';
 import { useDisplaySettingsStore } from '../../stores/displaySettingsStore';
 
-const emit = defineEmits(['custom-layout-request', 'snap-to-grid-request', 'scale-graph-request', 'render-3d-request']);
+const emit = defineEmits(['custom-layout-request', 'snap-to-grid-request', 'scale-graph-request', 'render-3d-request', 'render-vr-request']);
 
 const isVisible = ref(false);
 // Layout controls state
