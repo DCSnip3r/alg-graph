@@ -37,44 +37,16 @@
 import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { useGraphDataStore } from '../stores/graphDataStore';
-import { useDisplaySettingsStore } from '../stores/displaySettingsStore';
 import { convertToForceGraphData } from '../utils/graphConverter';
-import { preloadTwisty3DNodes, getTwisty3DNode, clearTwisty3DCache, getAllPuzzleObjects } from '../utils/twisty3DNodeFactory';
-// Importing this also loads A-Frame (via 3d-force-graph-vr) and defines window.AFRAME.
+import { preloadTwisty3DNodes, getTwisty3DNode, clearTwisty3DCache } from '../utils/twisty3DNodeFactory';
+// Importing this also loads A-Frame (via 3d-force-graph-vr).
+// Cubes keep the factory's orientation: they stay fixed relative to the space,
+// not turned toward the headset. The 3D view's billboarding and Shift+drag
+// rotation are desktop workarounds and have no place here.
 import { VueForceGraphVR } from 'vue-force-graph';
-import { Euler, Quaternion } from 'three';
-
-const BILLBOARD_COMPONENT = 'cube-billboard';
-
-// Shared with the A-Frame component below, which is registered once globally.
-// It holds the extra cube rotation set with Shift+drag in the 3D view.
-const extraRotation = new Quaternion();
-const cameraRotation = new Quaternion();
-
-/**
- * Turns every cube toward the headset each frame. This runs as an A-Frame
- * tick because window.requestAnimationFrame does not fire during a WebXR
- * session. The camera comes from A-Frame's three.js copy (super-three); only
- * plain quaternion values cross between the two copies.
- */
-function registerBillboardComponent() {
-  const AFRAME = (window as any).AFRAME;
-  if (!AFRAME || AFRAME.components[BILLBOARD_COMPONENT]) return;
-  AFRAME.registerComponent(BILLBOARD_COMPONENT, {
-    tick(this: any) {
-      const camera = this.el.camera;
-      if (!camera) return;
-      camera.getWorldQuaternion(cameraRotation);
-      getAllPuzzleObjects().forEach((obj) => {
-        obj.quaternion.copy(cameraRotation).multiply(extraRotation);
-      });
-    },
-  });
-}
 
 const router = useRouter();
 const graphDataStore = useGraphDataStore();
-const displaySettings = useDisplaySettingsStore();
 const containerRef = ref<HTMLElement | null>(null);
 const isLoading = ref(true);
 let sceneEl: HTMLElement | null = null;
@@ -113,15 +85,6 @@ onMounted(async () => {
     return;
   }
 
-  extraRotation.setFromEuler(
-    new Euler(
-      displaySettings.cubeRotationX,
-      displaySettings.cubeRotationY,
-      displaySettings.cubeRotationZ,
-      'XYZ'
-    )
-  );
-
   const nodeAlgs = graphDataStore.nodes.map((node) => node.data?.alg || '');
   try {
     await preloadTwisty3DNodes(nodeAlgs);
@@ -132,13 +95,11 @@ onMounted(async () => {
   isLoading.value = false;
   await nextTick();
 
-  registerBillboardComponent();
   sceneEl = containerRef.value?.querySelector('a-scene') ?? null;
   if (sceneEl) {
-    sceneEl.setAttribute(BILLBOARD_COMPONENT, '');
     sceneEl.addEventListener('exit-vr', goBack);
   } else {
-    console.warn('VR view: a-scene not found; cube billboarding and exit-to-editor are off.');
+    console.warn('VR view: a-scene not found; exiting VR will not return to the editor.');
   }
 });
 
