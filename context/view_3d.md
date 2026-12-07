@@ -1,6 +1,6 @@
 ---
 authority: descriptive
-last-verified: 2026-12-06
+last-verified: 2026-12-07
 ---
 
 # 3D view
@@ -13,14 +13,12 @@ last-verified: 2026-12-06
 - [twisty3DNodeFactory.ts](../src/utils/twisty3DNodeFactory.ts): makes one hidden `TwistyPlayer` per alg, pulls its three.js object via `experimentalCurrentThreeJSPuzzleObject()`, and caches it. `nodeThreeObject` must be synchronous, so everything is preloaded before the graph mounts.
 - [ForceGraph3D.vue](../src/components/ForceGraph3D.vue): renders `VueForceGraph3D`, billboards every cube toward the camera each frame, Shift+drag applies a shared extra rotation (stored in display settings).
 
-## VR route
+## XR route (`/vr`)
 
-"Render in VR" does the same handoff and routes to `/vr` ([ForceGraphVR.vue](../src/components/ForceGraphVR.vue)), which renders `VueForceGraphVR` (wraps [3d-force-graph-vr](https://github.com/vasturiano/3d-force-graph-vr), A-Frame 1.7/WebXR). Built from the [VR route handoff](handoffs/vr_route.md). Not yet tested on a headset.
+"Render in VR" does the same handoff and routes to `/vr` ([ForceGraphVR.vue](../src/components/ForceGraphVR.vue)): plain three.js 0.181 with WebXR, using [three-forcegraph](https://github.com/vasturiano/three-forcegraph) for the layout. Built from the [VR route handoff](handoffs/vr_route.md). Not yet tested on a headset.
 
-- Cubes come from the same factory and preload. A-Frame bundles its own three.js fork (`super-three` 0.173.5) while the cubes come from three 0.181. `aframe-forcegraph-component` already builds its default nodes and links with three 0.181 (via `three-forcegraph`) inside A-Frame's scene, so mixing copies is the library's normal path, not something new here.
-- Cubes are not billboarded. They keep the factory's orientation, so they stay fixed relative to the space while the user moves around them. The 3D view's billboarding and Shift+drag rotation are desktop workarounds and are not carried into VR (XR has no Shift+drag equivalent). Note that `window.requestAnimationFrame` does not fire during a WebXR session, so any future per-frame cube logic in VR needs an A-Frame component tick.
-- Node and link labels appear when the mouse or a controller laser points at them (3d-force-graph-vr tooltip text attached to the camera). Edge labels are not shown permanently.
-- The `exit-vr` event on the scene routes back to `/`. Outside VR the page has a close button and A-Frame's own VR button (bottom right).
-- 3d-force-graph-vr keeps its default scale: camera 300 units from the origin, cubes scaled ×5. In a headset this may read as a large, distant graph. Scaling the `forcegraph` entity is the likely fix if so.
-
-`VueForceGraphAR` (AR.js, marker-based) is probably the wrong fit for glasses.
+- **Why not A-Frame.** The first version used `VueForceGraphVR` (3d-force-graph-vr, A-Frame 1.7). A-Frame renders with its own three.js fork (`super-three` 0.173) and `Entity.setObject3D` checks `instanceof THREE.Object3D` against it. Under pnpm, `three-forcegraph` resolves to three 0.181, so the whole graph object was rejected and nothing rendered. three's own renderer only checks flags like `isMesh`, which is why mixed copies work in `/3d` and here (cubing.js uses three 0.170; the app uses 0.181).
+- **Modes.** The page shows "Enter AR (passthrough)" and "Enter VR" only when `navigator.xr.isSessionSupported` reports them. AR sets `scene.background = null` on an `alpha: true` renderer, so the room shows through. No WebXR: an orbit-controls preview from the user's starting head position. The session `end` event routes back to `/`.
+- **Scale.** Cubes are life-size: 55 mm. A cubing.js 3x3 is 3 units across, the layout scales it ×`CUBE_SCALE`, and the graph scale follows from those two. The graph is as big as the layout makes it (Double Sune ≈ 1.3 m) and is placed in the `local` reference space with its near side 0.5 m in front of the starting head position. Raise `CUBE_SCALE` to shorten links relative to cubes.
+- **Labels.** Hovering a cube or edge shows a canvas sprite with the alg (node name or edge algorithm). In XR the ray comes from controller or hand target rays (`tracked-pointer`, `transient-pointer`, `screen`); with no pointer connected it uses gaze from the headset. On desktop it follows the mouse.
+- Cubes are not billboarded; they stay fixed in space. Everything per-frame runs in `renderer.setAnimationLoop`, because `window.requestAnimationFrame` does not fire during a WebXR session.

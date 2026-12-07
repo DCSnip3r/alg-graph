@@ -16,6 +16,7 @@
     "dagre": "^0.8.5",
     "pinia": "^3.0.4",
     "three": "^0.181.2",
+    "three-forcegraph": "^1.43.0",
     "vue": "^3.5.26",
     "vue-force-graph": "^0.1.2",
     "vue-router": "^4.6.4"

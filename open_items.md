@@ -4,7 +4,7 @@ Found while bootstrapping the [context tree](context/index.md) on 2026-12-06. Un
 
 ## Planned work
 
-1. **XR in the 3D view.** Try `VueForceGraphVR` from the already-installed `vue-force-graph` before adding XR libraries. `/vr` route added on `feature/vr-route` 2026-12-06, awaiting a headset test. See [view_3d.md](context/view_3d.md#vr-route) and the [handoff](context/handoffs/vr_route.md).
+1. **XR in the 3D view.** `/vr` rebuilt on plain three.js + WebXR (AR passthrough and VR) on `feature/xr-three` 2026-12-07, after the A-Frame version rendered nothing. Awaiting a headset test on the Aura. See [view_3d.md](context/view_3d.md#xr-route-vr). Also seen in dev: `twisty-player` custom element defined twice on 2D editor load (not investigated).
 2. ~~**Commutator/conjugate input in the tree generator.**~~ Done 2026-12-06: one alg per line, and node algs are expanded and simplified with 3x3 rules (`combineAlgs`). Tested in the browser. Saved graphs keep their old labels until an edge is edited.
 3. **Menu overhaul / global theme.** The menu now uses the theme variables in [style.css](src/style.css). The node, edge, tree generator modal and 3D view styles are still hard-coded. See [ui_and_styling.md](context/ui_and_styling.md).
 

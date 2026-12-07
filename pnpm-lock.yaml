@@ -26,6 +26,9 @@ importers:
       three:
         specifier: ^0.181.2
         version: 0.181.2
+      three-forcegraph:
+        specifier: ^1.43.0
+        version: 1.43.0(three@0.181.2)
       vue:
         specifier: ^3.5.26
         version: 3.5.26(typescript@5.6.3)
@@ -2521,4 +2524,3 @@ snapshots:
   xmlbuilder@11.0.1: {}
 
   xtend@4.0.2: {}
-  
