@@ -12,10 +12,10 @@
       </button>
       <div class="hint-text">
         <template v-if="!arSupported && !vrSupported">
-          This browser has no immersive WebXR support. Drag to orbit the preview.
+          This browser has no immersive WebXR support. Drag a cube to move it; drag elsewhere to orbit.
         </template>
         <template v-else>
-          Point at a cube or an edge (or look straight at it) to see its alg. Exiting AR/VR returns to the editor.
+          Point at a cube or an edge (or look straight at it) to see its alg. Pinch or trigger on a cube to drag it; anywhere else to grab, move and turn the whole graph. Exiting AR/VR returns to the editor.
         </template>
       </div>
     </div>
@@ -45,8 +45,10 @@ import {
   Line,
   LineBasicMaterial,
   Matrix4,
+  Mesh,
   Object3D,
   PerspectiveCamera,
+  Quaternion,
   Raycaster,
   Scene,
   Sprite,
@@ -54,13 +56,13 @@ import {
   Vector2,
   Vector3,
   WebGLRenderer,
-  type Intersection,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import ThreeForceGraph from 'three-forcegraph';
 import { useGraphDataStore } from '../stores/graphDataStore';
 import { convertToForceGraphData } from '../utils/graphConverter';
 import { preloadTwisty3DNodes, getTwisty3DNode, clearTwisty3DCache } from '../utils/twisty3DNodeFactory';
+import { bakeCube, bakedCubeMaterial } from '../utils/bakeCube';
 
 // Sizes in metres. 'local' reference space: origin at the head when the session starts, -Z forward.
 // Cubes are life-size. A cubing.js 3x3 is 3 units across (unit cubies at -1, 0, 1), and the layout
@@ -74,7 +76,27 @@ const GRAPH_HEIGHT_M = -0.15;
 const LABEL_HEIGHT_M = 0.04;
 const PREVIEW_BACKGROUND = new Color('#1a1a1a');
 
+// Links and arrows, in layout units. three-forcegraph draws an arrow cone with radius
+// length / 4, so an arrow must be longer than 4 × the line radius to show at all.
+const LINK_WIDTH = 2;
+const ARROW_LENGTH = 7; // cone radius 1.75 vs line radius 1
+// Arrows stop at nodeRelSize * cbrt(val) from the node centre. For cubes, use a radius
+// a little past the cube face (half-edge 1.5 * CUBE_SCALE) so arrowheads aren't buried.
+const NODE_REL_SIZE = 4;
+const CUBE_ARROW_RADIUS = 1.5 * CUBE_SCALE * 1.15;
+const CUBE_VAL = (CUBE_ARROW_RADIUS / NODE_REL_SIZE) ** 3;
+
+// While dragging a node the simulation keeps running at this alpha, as in 3d-force-graph.
+const DRAG_ALPHA_TARGET = 0.3;
+
 type XRMode = 'immersive-ar' | 'immersive-vr';
+type RaySource = Group | 'mouse';
+interface Hit {
+  type: 'node' | 'link';
+  data: any;
+  distance: number;
+  point: Vector3;
+}
 
 const router = useRouter();
 const graphDataStore = useGraphDataStore();
@@ -94,9 +116,22 @@ let label: Sprite | null = null;
 let labelText = '';
 let xrSession: XRSession | null = null;
 const controllers: Group[] = [];
+const bakedCubes = new Map<string, BufferGeometry>();
 const raycaster = new Raycaster();
 const pointer = new Vector2(2, 2); // off-screen until the mouse moves
 let leaving = false;
+
+// Interaction state. A select (trigger, pinch) on a node drags it; anywhere else it
+// grabs the whole graph, which then follows the hand's movement and twist.
+let pendingSelect: Group | null = null;
+let drag: { source: RaySource; node: any; distance: number } | null = null;
+let grab: {
+  controller: Group;
+  handPos: Vector3;
+  handQuat: Quaternion;
+  anchorPos: Vector3;
+  anchorQuat: Quaternion;
+} | null = null;
 
 const goBack = () => {
   if (leaving) return;
@@ -104,13 +139,15 @@ const goBack = () => {
   router.push('/');
 };
 
-// Same as the 3D view: synchronous, from the preloaded cache.
+// Merged cube geometry from the preloaded cache (one draw call per cube).
 // Collapsed nodes return null and render as default spheres.
 const nodeThreeObject = (node: any) => {
   if (node.collapsed) return null;
-  const cube = getTwisty3DNode(node.alg || '');
-  cube?.scale.setScalar(CUBE_SCALE);
-  return cube;
+  const geometry = bakedCubes.get(node.alg || 'empty');
+  if (!geometry) return null;
+  const mesh = new Mesh(geometry, bakedCubeMaterial);
+  mesh.scale.setScalar(CUBE_SCALE);
+  return mesh;
 };
 
 const nodeColor = (links: any[]) => (node: any) => {
@@ -120,8 +157,47 @@ const nodeColor = (links: any[]) => (node: any) => {
   return 'rgba(255, 255, 255, 0.6)';
 };
 
+// cubing.js applies an alg (and the x2 setup) to the puzzle pieces when its hidden
+// player renders, not when the object is created; baking too early captures a solved,
+// unrotated cube. So bake, let the players render, and bake again until the result
+// stops changing.
+const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
+
+function bakeOnce(keys: string[], algs: string[]): number {
+  let checksum = 0;
+  keys.forEach((key, i) => {
+    const src = getTwisty3DNode(algs[i]);
+    if (!src) return;
+    const scale = src.scale.x;
+    src.scale.setScalar(1);
+    const geometry = bakeCube(src);
+    src.scale.setScalar(scale);
+    if (!geometry) return;
+    bakedCubes.get(key)?.dispose();
+    bakedCubes.set(key, geometry);
+    const p = geometry.attributes.position.array;
+    for (let j = 0; j < p.length; j += 7) checksum += p[j] * ((j % 13) + 1);
+  });
+  return checksum;
+}
+
+async function bakeAllCubes(nodeAlgs: string[]) {
+  const algs = [...new Set(nodeAlgs)];
+  const keys = algs.map((alg) => alg || 'empty');
+  let previous = NaN;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    await nextFrame();
+    await nextFrame();
+    const checksum = bakeOnce(keys, algs);
+    if (Math.abs(checksum - previous) < 1e-3) break;
+    previous = checksum;
+  }
+  // The hidden TwistyPlayers are no longer needed; free them.
+  clearTwisty3DCache();
+}
+
 // Centre the layout on the anchor and push the anchor out so the graph's near side is
-// NEAR_GAP_M away. Runs while the layout settles, then once more when it stops.
+// NEAR_GAP_M away. Runs while the layout first settles, then once more when it stops.
 function placeGraph() {
   if (!graph || !anchor) return;
   const nodes = graph.graphData().nodes as Array<{ x?: number; y?: number; z?: number }>;
@@ -173,62 +249,156 @@ function setLabelText(text: string) {
   label.scale.set((LABEL_HEIGHT_M * canvas.width) / canvas.height, LABEL_HEIGHT_M, 1);
 }
 
-// three-forcegraph tags each node/link object with __graphObjType and __data.
-function graphTarget(hit: Intersection): { text: string } | null {
-  let obj: any = hit.object;
-  while (obj && !obj.__graphObjType) obj = obj.parent;
-  if (!obj) return null;
-  const data = obj.__data;
-  if (obj.__graphObjType === 'node') return { text: data?.name || '(start)' };
-  if (obj.__graphObjType === 'link') return data?.label ? { text: data.label } : null;
-  return null;
+function showLabel(text: string, at: Vector3) {
+  if (!label) return;
+  setLabelText(text);
+  label.position.copy(at).add(new Vector3(0, LABEL_HEIGHT_M, 0));
+  label.visible = true;
 }
 
-function hoverFromRay(): boolean {
-  if (!graph || !label) return false;
-  const hits = raycaster.intersectObject(graph, true);
-  for (const hit of hits) {
-    const target = graphTarget(hit);
-    if (!target) continue;
-    setLabelText(target.text);
-    label.position.copy(hit.point).add(new Vector3(0, LABEL_HEIGHT_M, 0));
-    label.visible = true;
-    return true;
-  }
-  return false;
+function labelFor(hit: Hit): string | null {
+  if (hit.type === 'node') return hit.data?.name || '(start)';
+  return hit.data?.label || null;
 }
 
 const tempMatrix = new Matrix4();
 
+/** Points the shared raycaster along a controller's target ray or the mouse. */
+function aimRay(source: RaySource) {
+  if (source === 'mouse') {
+    if (camera) raycaster.setFromCamera(pointer, camera);
+    return;
+  }
+  tempMatrix.identity().extractRotation(source.matrixWorld);
+  raycaster.ray.origin.setFromMatrixPosition(source.matrixWorld);
+  raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+}
+
+function aimGaze() {
+  if (!renderer) return;
+  const xrCam = renderer.xr.getCamera();
+  raycaster.ray.origin.setFromMatrixPosition(xrCam.matrixWorld);
+  raycaster.ray.direction.set(0, 0, -1).transformDirection(xrCam.matrixWorld);
+}
+
+// three-forcegraph tags each node/link object with __graphObjType and __data.
+function pick(): Hit | null {
+  if (!graph) return null;
+  for (const hit of raycaster.intersectObject(graph, true)) {
+    let obj: any = hit.object;
+    while (obj && !obj.__graphObjType) obj = obj.parent;
+    if (!obj || (obj.__graphObjType !== 'node' && obj.__graphObjType !== 'link')) continue;
+    return { type: obj.__graphObjType, data: obj.__data, distance: hit.distance, point: hit.point.clone() };
+  }
+  return null;
+}
+
+function startDrag(source: RaySource, hit: Hit) {
+  const node = hit.data;
+  drag = { source, node, distance: hit.distance };
+  node.fx = node.x;
+  node.fy = node.y;
+  node.fz = node.z;
+  graph.d3AlphaTarget(DRAG_ALPHA_TARGET);
+  graph.resetCountdown();
+  if (controls) controls.enabled = false;
+}
+
+function endDrag() {
+  if (!drag) return;
+  const { node } = drag;
+  node.fx = undefined;
+  node.fy = undefined;
+  node.fz = undefined;
+  graph.d3AlphaTarget(0);
+  drag = null;
+  if (controls) controls.enabled = true;
+}
+
+function updateDrag() {
+  if (!drag || !graph) return;
+  aimRay(drag.source);
+  const world = raycaster.ray.at(drag.distance, new Vector3());
+  const local = graph.worldToLocal(world.clone());
+  drag.node.fx = local.x;
+  drag.node.fy = local.y;
+  drag.node.fz = local.z;
+  graph.resetCountdown();
+  showLabel(drag.node.name || '(start)', world);
+}
+
+function startGrab(controller: Group) {
+  if (!anchor) return;
+  controller.updateMatrixWorld();
+  grab = {
+    controller,
+    handPos: new Vector3().setFromMatrixPosition(controller.matrixWorld),
+    handQuat: controller.getWorldQuaternion(new Quaternion()),
+    anchorPos: anchor.position.clone(),
+    anchorQuat: anchor.quaternion.clone(),
+  };
+}
+
+// The graph turns about its own centre by the hand's change in orientation and
+// moves with the hand's change in position.
+function updateGrab() {
+  if (!grab || !anchor) return;
+  const { controller } = grab;
+  const pos = new Vector3().setFromMatrixPosition(controller.matrixWorld);
+  const quat = controller.getWorldQuaternion(new Quaternion());
+  const delta = quat.multiply(grab.handQuat.clone().invert());
+  anchor.quaternion.copy(delta).multiply(grab.anchorQuat);
+  anchor.position.copy(grab.anchorPos).add(pos.sub(grab.handPos));
+}
+
+function onSelectStart(controller: Group) {
+  // Handled next frame, when the controller's pose is current (transient pointers
+  // only get a pose once the pinch starts).
+  if (!drag && !grab) pendingSelect = controller;
+}
+
+function onSelectEnd(controller: Group) {
+  if (pendingSelect === controller) pendingSelect = null;
+  if (drag?.source === controller) endDrag();
+  if (grab?.controller === controller) grab = null;
+}
+
+function handlePendingSelect() {
+  const controller = pendingSelect;
+  if (!controller) return;
+  pendingSelect = null;
+  aimRay(controller);
+  const hit = pick();
+  if (hit?.type === 'node') startDrag(controller, hit);
+  else startGrab(controller);
+}
+
 function updateHover() {
   if (!renderer || !camera || !label) return;
-  let found = false;
+  if (drag) return; // updateDrag shows the dragged node's label
+  let hit: Hit | null = null;
   if (renderer.xr.isPresenting) {
     // Controllers or hand target rays first.
     let anyPointer = false;
     for (const c of controllers) {
       if (!c.userData.pointer) continue;
       anyPointer = true;
-      tempMatrix.identity().extractRotation(c.matrixWorld);
-      raycaster.ray.origin.setFromMatrixPosition(c.matrixWorld);
-      raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
-      if (hoverFromRay()) {
-        found = true;
-        break;
-      }
+      aimRay(c);
+      hit = pick();
+      if (hit && labelFor(hit)) break;
     }
     // No pointer (e.g. glasses without a controller): use gaze.
-    if (!found && !anyPointer) {
-      const xrCam = renderer.xr.getCamera();
-      raycaster.ray.origin.setFromMatrixPosition(xrCam.matrixWorld);
-      raycaster.ray.direction.set(0, 0, -1).transformDirection(xrCam.matrixWorld);
-      found = hoverFromRay();
+    if (!hit && !anyPointer) {
+      aimGaze();
+      hit = pick();
     }
   } else {
-    raycaster.setFromCamera(pointer, camera);
-    found = hoverFromRay();
+    aimRay('mouse');
+    hit = pick();
   }
-  if (!found) label.visible = false;
+  const text = hit && labelFor(hit);
+  if (hit && text) showLabel(text, hit.point);
+  else label.visible = false;
 }
 
 function addControllers() {
@@ -248,7 +418,10 @@ function addControllers() {
     controller.addEventListener('disconnected', () => {
       controller.userData.pointer = false;
       ray.visible = false;
+      onSelectEnd(controller);
     });
+    controller.addEventListener('selectstart', () => onSelectStart(controller));
+    controller.addEventListener('selectend', () => onSelectEnd(controller));
     scene.add(controller);
     controllers.push(controller);
   }
@@ -292,10 +465,27 @@ function onResize() {
   renderer.setSize(w, h);
 }
 
-function onPointerMove(e: PointerEvent) {
+function setPointer(e: PointerEvent) {
   if (!renderer) return;
   const rect = renderer.domElement.getBoundingClientRect();
   pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+}
+
+// Desktop preview: drag a node with the mouse; anywhere else orbits.
+// Capture phase, so a node drag can disable OrbitControls before it starts.
+function onPointerDown(e: PointerEvent) {
+  if (renderer?.xr.isPresenting || e.button !== 0) return;
+  setPointer(e);
+  aimRay('mouse');
+  const hit = pick();
+  if (hit?.type === 'node') {
+    startDrag('mouse', hit);
+    e.stopPropagation();
+  }
+}
+
+function onPointerUp() {
+  if (drag?.source === 'mouse') endDrag();
 }
 
 function buildScene(container: HTMLElement) {
@@ -318,11 +508,14 @@ function buildScene(container: HTMLElement) {
   const data = convertToForceGraphData(graphDataStore.nodes, graphDataStore.edges);
   graph = new (ThreeForceGraph as any)()
     .graphData(data)
+    .nodeRelSize(NODE_REL_SIZE)
+    .nodeVal((node: any) => (node.collapsed ? node.val : CUBE_VAL))
     .nodeThreeObject(nodeThreeObject)
     .nodeColor(nodeColor(data.links))
     .linkColor((link: any) => link.color || '#999999')
-    .linkWidth(2)
-    .linkDirectionalArrowLength(3.5)
+    .linkOpacity(1)
+    .linkWidth(LINK_WIDTH)
+    .linkDirectionalArrowLength(ARROW_LENGTH)
     .linkDirectionalArrowRelPos(1)
     .onEngineStop(() => {
       if (settled) return;
@@ -343,6 +536,9 @@ function buildScene(container: HTMLElement) {
   // setAnimationLoop keeps running inside a WebXR session, where
   // window.requestAnimationFrame does not fire.
   renderer.setAnimationLoop(() => {
+    handlePendingSelect();
+    updateDrag();
+    updateGrab();
     graph.tickFrame();
     if (!settled) placeGraph();
     if (!renderer!.xr.isPresenting) controls?.update();
@@ -350,8 +546,12 @@ function buildScene(container: HTMLElement) {
     renderer!.render(scene!, camera!);
   });
 
+  if (import.meta.env.DEV) (window as any).__xrView = { graph, renderer, camera };
+
   window.addEventListener('resize', onResize);
-  renderer.domElement.addEventListener('pointermove', onPointerMove);
+  renderer.domElement.addEventListener('pointermove', setPointer);
+  renderer.domElement.addEventListener('pointerdown', onPointerDown, { capture: true });
+  window.addEventListener('pointerup', onPointerUp);
 }
 
 onMounted(async () => {
@@ -364,6 +564,7 @@ onMounted(async () => {
   const nodeAlgs = graphDataStore.nodes.map((node) => node.data?.alg || '');
   try {
     await preloadTwisty3DNodes(nodeAlgs);
+    await bakeAllCubes(nodeAlgs);
   } catch (error) {
     console.error('Error loading 3D puzzles:', error);
   }
@@ -376,7 +577,9 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   leaving = true;
   window.removeEventListener('resize', onResize);
-  renderer?.domElement.removeEventListener('pointermove', onPointerMove);
+  window.removeEventListener('pointerup', onPointerUp);
+  renderer?.domElement.removeEventListener('pointermove', setPointer);
+  renderer?.domElement.removeEventListener('pointerdown', onPointerDown, { capture: true });
   renderer?.setAnimationLoop(null);
   xrSession?.end().catch(() => {});
   controls?.dispose();
@@ -387,7 +590,11 @@ onBeforeUnmount(() => {
   graph = null;
   anchor = null;
   label = null;
+  drag = null;
+  grab = null;
   controllers.length = 0;
+  bakedCubes.forEach((g) => g.dispose());
+  bakedCubes.clear();
   clearTwisty3DCache();
 });
 </script>
