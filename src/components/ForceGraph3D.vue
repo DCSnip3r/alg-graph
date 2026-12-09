@@ -6,6 +6,10 @@
       <button class="close-button" @click="goBack" title="Return to 2D Editor">
         ✕ Close 3D View
       </button>
+
+      <button class="control-button" @click="saveLayout" title="Keep node positions; the graph starts from them next time">
+        {{ layoutSaved ? '✓ Layout saved' : 'Save layout' }}
+      </button>
       
       <!-- Hint for shift+drag -->
       <div class="hint-text">
@@ -42,11 +46,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { useGraphDataStore } from '../stores/graphDataStore';
 import { useDisplaySettingsStore } from '../stores/displaySettingsStore';
-import { convertToForceGraphData } from '../utils/graphConverter';
+import { convertToForceGraphData, layoutPositions } from '../utils/graphConverter';
 import { preloadTwisty3DNodes, getTwisty3DNode, clearTwisty3DCache, getAllPuzzleObjects } from '../utils/twisty3DNodeFactory';
 import { VueForceGraph3D } from 'vue-force-graph';
 import { Euler, Quaternion } from 'three';
@@ -67,17 +71,28 @@ const lastMouseX = ref(0);
 const lastMouseY = ref(0);
 let animationFrameId: number | null = null;
 
-// Convert the graph data to force graph format
-const graphData = computed(() => {
-  return convertToForceGraphData(
-    graphDataStore.nodes,
-    graphDataStore.edges
-  );
-});
+// Convert the graph data to force graph format, once. Not a computed: saving a layout
+// replaces the store's nodes, and a new graphData would rebuild and reheat the graph.
+const graphData = convertToForceGraphData(
+  graphDataStore.nodes,
+  graphDataStore.edges
+);
 
 // Navigate back to 2D editor
 const goBack = () => {
   router.push('/');
+};
+
+// Save the current node positions onto the graph; the next 3D or XR load starts from them.
+const layoutSaved = ref(false);
+let layoutSavedTimer: ReturnType<typeof setTimeout> | null = null;
+const saveLayout = () => {
+  const nodes = graphRef.value?.graphContext?.graphData().nodes;
+  if (!nodes) return;
+  graphDataStore.saveLayout(layoutPositions(nodes));
+  layoutSaved.value = true;
+  if (layoutSavedTimer) clearTimeout(layoutSavedTimer);
+  layoutSavedTimer = setTimeout(() => (layoutSaved.value = false), 2000);
 };
 
 // Create custom 3D node objects using cubing.js
@@ -98,7 +113,7 @@ const nodeColor = (node: any) => {
   // If node is collapsed, check for incoming edge colors
   if (node.collapsed) {
     // Find incoming links to this node
-    const incomingLinks = graphData.value.links.filter((link: any) => link.target === node.id || link.target.id === node.id);
+    const incomingLinks = graphData.links.filter((link: any) => link.target === node.id || link.target.id === node.id);
     
     // If there's exactly one incoming link, use its color
     if (incomingLinks.length === 1) {
@@ -231,6 +246,7 @@ onBeforeUnmount(() => {
   }
   
   clearTwisty3DCache();
+  if (layoutSavedTimer) clearTimeout(layoutSavedTimer);
   
   // Remove event listeners
   window.removeEventListener('keydown', handleKeyDown);

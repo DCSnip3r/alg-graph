@@ -7,6 +7,10 @@ export interface ForceGraphNode {
   alg?: string;
   val?: number;
   collapsed?: boolean;
+  // Seeded from a saved 3D layout (node.data.pos3d); the simulation starts from here.
+  x?: number;
+  y?: number;
+  z?: number;
 }
 
 export interface ForceGraphLink {
@@ -39,12 +43,14 @@ export function convertToForceGraphData(
   // Convert nodes
   const forceNodes: ForceGraphNode[] = nodes.map((node) => {
     const isCollapsed = node.data?.collapsed || false;
+    const pos3d = node.data?.pos3d;
     return {
       id: node.id,
       name: node.data?.alg || node.data?.label || node.id, // Use full algorithm path (alg) instead of just label
       alg: node.data?.alg || '',
       val: isCollapsed ? 3 : 10, // Smaller size for collapsed nodes
       collapsed: isCollapsed,
+      ...(pos3d ? { x: pos3d.x, y: pos3d.y, z: pos3d.z } : {}),
     };
   });
 
@@ -63,4 +69,19 @@ export function convertToForceGraphData(
     nodes: forceNodes,
     links: forceLinks,
   };
+}
+
+/**
+ * Reads the current layout positions off force-graph nodes, for saving.
+ */
+export function layoutPositions(
+  nodes: Array<{ id: string; x?: number; y?: number; z?: number }>
+): Map<string, { x: number; y: number; z: number }> {
+  const positions = new Map<string, { x: number; y: number; z: number }>();
+  for (const n of nodes) {
+    if (n.x === undefined || n.y === undefined || n.z === undefined) continue;
+    const round = (v: number) => Math.round(v * 100) / 100;
+    positions.set(n.id, { x: round(n.x), y: round(n.y), z: round(n.z) });
+  }
+  return positions;
 }

@@ -65,7 +65,7 @@ import {
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import ThreeForceGraph from 'three-forcegraph';
 import { useGraphDataStore } from '../stores/graphDataStore';
-import { convertToForceGraphData } from '../utils/graphConverter';
+import { convertToForceGraphData, layoutPositions } from '../utils/graphConverter';
 import { preloadTwisty3DNodes, getTwisty3DNode, clearTwisty3DCache } from '../utils/twisty3DNodeFactory';
 import { bakeCube, bakedCubeMaterial } from '../utils/bakeCube';
 
@@ -92,11 +92,14 @@ const CUBE_ARROW_RADIUS = 1.5 * CUBE_SCALE * 1.15;
 const CUBE_VAL = (CUBE_ARROW_RADIUS / NODE_REL_SIZE) ** 3;
 const SPHERE_COLOR = '#ffffff';
 
-// In-world button that turns every cube back to its load orientation. DOM buttons are
-// hidden during an immersive session, so it is a plane in the scene, picked by ray.
-// It sits below the line of sight between the user and the graph, tilted to face them.
-const RESET_BUTTON_HEIGHT_M = 0.05;
-const RESET_BUTTON_POS = new Vector3(0, -0.4, -0.45);
+// In-world action buttons: reset cube orientation, save layout, exit. DOM buttons are hidden
+// during an immersive session, so these are planes in the scene, picked by ray. They
+// sit in a row below the line of sight between the user and the graph, tilted to face them.
+const BUTTON_HEIGHT_M = 0.05;
+const BUTTON_GAP_M = 0.015;
+const BUTTON_BAR_POS = new Vector3(0, -0.4, -0.45);
+const SAVE_LAYOUT_LABEL = '💾 Save layout';
+const SAVE_LAYOUT_DONE = '✓ Layout saved';
 
 // While dragging a node the simulation keeps running at this alpha, as in 3d-force-graph.
 const DRAG_ALPHA_TARGET = 0.3;
@@ -125,7 +128,8 @@ let graph: any = null;
 let anchor: Group | null = null;
 let settled = false;
 let label: Sprite | null = null;
-let resetButton: Mesh | null = null;
+let buttonBar: Group | null = null;
+const buttons: Mesh[] = [];
 let labelText = '';
 let xrSession: XRSession | null = null;
 const controllers: Group[] = [];
@@ -199,37 +203,94 @@ function resetCubeOrientation() {
   });
 }
 
-function makeResetButton(): Mesh {
+// Save the current node positions onto the graph; the next 3D or XR load starts from them.
+let layoutSavedTimer: ReturnType<typeof setTimeout> | null = null;
+function saveLayout() {
+  if (!graph) return;
+  graphDataStore.saveLayout(layoutPositions(graph.graphData().nodes));
+  const button = buttons.find((b) => b.userData.action === saveLayout);
+  if (!button) return;
+  drawButton(button, SAVE_LAYOUT_DONE);
+  if (layoutSavedTimer) clearTimeout(layoutSavedTimer);
+  layoutSavedTimer = setTimeout(() => drawButton(button, SAVE_LAYOUT_LABEL), 2000);
+}
+
+const BUTTON_FONT = '600 48px system-ui, sans-serif';
+const BUTTON_PAD = 28;
+
+// A plane with a canvas texture. Sized to the widest of `labels`, so drawButton can
+// swap between them (e.g. for a confirmation) without resizing. A round button is a
+// circle one button-height across.
+interface ButtonStyle {
+  round?: boolean;
+  fill?: string;
+}
+
+function makeButton(labels: string[], action: () => void, style: ButtonStyle = {}): Mesh {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d')!;
-  const text = '⟲ Reset cube orientation';
-  const font = '600 48px system-ui, sans-serif';
-  ctx.font = font;
-  const pad = 28;
-  canvas.width = Math.ceil(ctx.measureText(text).width) + pad * 2;
-  canvas.height = 48 + pad * 2;
-  ctx.font = font;
-  ctx.fillStyle = 'rgba(30, 30, 30, 0.85)';
-  ctx.beginPath();
-  ctx.roundRect(0, 0, canvas.width, canvas.height, 24);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, pad, canvas.height / 2);
-  const width = (RESET_BUTTON_HEIGHT_M * canvas.width) / canvas.height;
+  ctx.font = BUTTON_FONT;
+  const textWidth = Math.max(...labels.map((l) => ctx.measureText(l).width));
+  canvas.height = 48 + BUTTON_PAD * 2;
+  canvas.width = style.round ? canvas.height : Math.ceil(textWidth) + BUTTON_PAD * 2;
+  const width = (BUTTON_HEIGHT_M * canvas.width) / canvas.height;
   const button = new Mesh(
-    new PlaneGeometry(width, RESET_BUTTON_HEIGHT_M),
+    new PlaneGeometry(width, BUTTON_HEIGHT_M),
     new MeshBasicMaterial({ map: new CanvasTexture(canvas), transparent: true, side: DoubleSide, depthTest: false }),
   );
-  button.position.copy(RESET_BUTTON_POS);
-  button.rotation.x = -Math.atan2(-RESET_BUTTON_POS.y, -RESET_BUTTON_POS.z);
   button.renderOrder = 998;
-  button.visible = false; // shown only while presenting
+  button.userData = { action, canvas, width, style };
+  drawButton(button, labels[0]);
   return button;
 }
 
-function hitsResetButton(): boolean {
-  return !!resetButton?.visible && raycaster.intersectObject(resetButton, false).length > 0;
+function drawButton(button: Mesh, text: string) {
+  const canvas = button.userData.canvas as HTMLCanvasElement;
+  const style = button.userData.style as ButtonStyle;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = style.fill ?? 'rgba(30, 30, 30, 0.85)';
+  ctx.beginPath();
+  if (style.round) ctx.arc(canvas.width / 2, canvas.height / 2, canvas.height / 2, 0, Math.PI * 2);
+  else ctx.roundRect(0, 0, canvas.width, canvas.height, 24);
+  ctx.fill();
+  ctx.font = BUTTON_FONT;
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+  const map = (button.material as MeshBasicMaterial).map!;
+  map.needsUpdate = true;
+}
+
+// The buttons in a row, centred, on a bar below the line of sight and tilted to face
+// the user's start position.
+function makeButtonBar(): Group {
+  buttons.push(
+    makeButton(['⟲ Reset cube orientation'], resetCubeOrientation),
+    makeButton([SAVE_LAYOUT_LABEL, SAVE_LAYOUT_DONE], saveLayout),
+    // Ending the session routes back to the 2D editor (see enterXR).
+    makeButton(['✕'], () => xrSession?.end().catch(() => {}), { round: true, fill: 'rgba(200, 35, 51, 0.9)' }),
+  );
+  const bar = new Group();
+  const total = buttons.reduce((sum, b) => sum + b.userData.width, 0) + BUTTON_GAP_M * (buttons.length - 1);
+  let x = -total / 2;
+  for (const b of buttons) {
+    b.position.x = x + b.userData.width / 2;
+    x += b.userData.width + BUTTON_GAP_M;
+    bar.add(b);
+  }
+  bar.position.copy(BUTTON_BAR_POS);
+  bar.rotation.x = -Math.atan2(-BUTTON_BAR_POS.y, -BUTTON_BAR_POS.z);
+  bar.visible = false; // shown only while presenting
+  return bar;
+}
+
+// The button the current ray hits, if the bar is showing.
+function hitButton(): Mesh | null {
+  if (!buttonBar?.visible) return null;
+  const hit = raycaster.intersectObjects(buttons, false)[0];
+  return (hit?.object as Mesh) ?? null;
 }
 
 // cubing.js applies an alg (and the x2 setup) to the puzzle pieces when its hidden
@@ -443,8 +504,9 @@ function handlePendingSelect() {
   if (!controller) return;
   pendingSelect = null;
   aimRay(controller);
-  if (hitsResetButton()) {
-    resetCubeOrientation();
+  const button = hitButton();
+  if (button) {
+    button.userData.action();
     return;
   }
   const hit = pick();
@@ -609,8 +671,8 @@ function buildScene(container: HTMLElement) {
 
   label = makeLabel();
   scene.add(label);
-  resetButton = makeResetButton();
-  scene.add(resetButton);
+  buttonBar = makeButtonBar();
+  scene.add(buttonBar);
   addControllers();
 
   // setAnimationLoop keeps running inside a WebXR session, where
@@ -622,7 +684,7 @@ function buildScene(container: HTMLElement) {
     graph.tickFrame();
     if (!settled) placeGraph();
     if (!renderer!.xr.isPresenting) controls?.update();
-    if (resetButton) resetButton.visible = renderer!.xr.isPresenting;
+    if (buttonBar) buttonBar.visible = renderer!.xr.isPresenting;
     updateHover();
     renderer!.render(scene!, camera!);
   });
@@ -671,13 +733,15 @@ onBeforeUnmount(() => {
   graph = null;
   anchor = null;
   label = null;
-  if (resetButton) {
-    const material = resetButton.material as MeshBasicMaterial;
+  if (layoutSavedTimer) clearTimeout(layoutSavedTimer);
+  for (const b of buttons) {
+    const material = b.material as MeshBasicMaterial;
     material.map?.dispose();
     material.dispose();
-    resetButton.geometry.dispose();
+    b.geometry.dispose();
   }
-  resetButton = null;
+  buttons.length = 0;
+  buttonBar = null;
   sphereMaterials.forEach((m) => m.dispose());
   sphereMaterials.clear();
   sphereGeometries.forEach((g) => g.dispose());
