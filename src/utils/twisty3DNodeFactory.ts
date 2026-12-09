@@ -157,66 +157,53 @@ export function getAllPuzzleObjects(): Object3D[] {
   return allPuzzleObjects;
 }
 
-/** A live cube for playing one alg, driven by setting its timestamp. See createPlaybackCube. */
+/** A cached cube's player, driven by setting its timestamp. See getPlaybackCube. */
 export interface PlaybackCube {
-  /** The cubing.js puzzle object, at scale 1. */
+  /** The cached cubing.js puzzle object (shared by every node with this alg). */
   object: Object3D;
   /** Length of the alg at tempoScale 1, in ms. */
   duration: number;
   /** Moves the pieces to `ms` into the alg (0 = the case, duration = solved). */
   setTimestamp(ms: number): void;
-  dispose(): void;
+  /** Puts the pieces back at the case. */
+  reset(): void;
 }
 
 /**
- * Makes a hidden TwistyPlayer for one alg, with the same setup as the cached cubes
- * (x2, anchored at the end), so timestamp 0 is the node's case and the end is solved.
- * Not cached: animating it affects only this object. Hint stickers are off, as on the
- * baked XR cubes.
+ * Wraps the cached player for an alg for playback. Its setup is x2 anchored at the
+ * end, so timestamp 0 (the player's default) is the node's case and the end is solved.
  *
- * Driven by timestamp rather than play(): cubing's playback advances from
- * window.requestAnimationFrame, which doesn't fire in an immersive WebXR session.
- * Setting the timestamp reaches the pieces through cubing's prop listeners, which
- * run on setTimeout and promises, so it works from renderer.setAnimationLoop.
- * The pieces lag the call by a timer tick.
+ * Uses the player made by preload instead of a new one: a new TwistyPlayer builds its
+ * 3D scene only once an IntersectionObserver sees it on screen, and those callbacks run
+ * in the page's rendering step, which doesn't happen during an immersive WebXR session.
+ * Driven by timestamp rather than play() for the same reason: play() advances from
+ * window.requestAnimationFrame. Setting the timestamp reaches the pieces through
+ * cubing's prop listeners, which run on setTimeout and promises, so it works from
+ * renderer.setAnimationLoop. The pieces lag the call by a timer tick.
  */
-export async function createPlaybackCube(alg: string): Promise<PlaybackCube | null> {
-  const container = document.createElement('div');
-  container.style.cssText =
-    'position:fixed;bottom:0;left:0;width:50px;height:50px;opacity:0.01;pointer-events:none;z-index:-1';
-  document.body.appendChild(container);
-  const player = new TwistyPlayer({
-    alg,
-    experimentalSetupAlg: 'x2',
-    experimentalSetupAnchor: 'end',
-    visualization: '3D',
-    background: 'none',
-    controlPanel: 'none',
-    hintFacelets: 'none',
+export async function getPlaybackCube(alg: string): Promise<PlaybackCube | null> {
+  const key = alg || 'empty';
+  const player = playerInstances.get(key);
+  const object = puzzleCache.get(key);
+  if (!player || !object) return null;
+  const timeRange = await player.experimentalModel.timeRange.get();
+  return {
+    object,
+    duration: timeRange.end - timeRange.start,
+    setTimestamp: (ms) => {
+      player.timestamp = timeRange.start + ms;
+    },
+    reset: () => {
+      player.timestamp = 'start';
+    },
+  };
+}
+
+/** Hides hint stickers on every cached cube (the baked XR cubes have none). */
+export function hideTwisty3DHintFacelets(): void {
+  playerInstances.forEach((player) => {
+    player.hintFacelets = 'none';
   });
-  player.style.width = '50px';
-  player.style.height = '50px';
-  container.appendChild(player);
-  const dispose = () => container.remove();
-  try {
-    player.timestamp = 0;
-    const [object, timeRange] = await Promise.race([
-      Promise.all([player.experimentalCurrentThreeJSPuzzleObject(), player.experimentalModel.timeRange.get()]),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), PUZZLE_LOAD_TIMEOUT_MS)),
-    ]);
-    return {
-      object: object as unknown as Object3D,
-      duration: timeRange.end - timeRange.start,
-      setTimestamp: (ms) => {
-        player.timestamp = timeRange.start + ms;
-      },
-      dispose,
-    };
-  } catch (error) {
-    console.warn('Could not create a playback cube for', alg, error);
-    dispose();
-    return null;
-  }
 }
 
 /**

@@ -75,7 +75,8 @@ import {
   preloadTwisty3DNodes,
   getTwisty3DNode,
   clearTwisty3DCache,
-  createPlaybackCube,
+  getPlaybackCube,
+  hideTwisty3DHintFacelets,
   type PlaybackCube,
 } from '../utils/twisty3DNodeFactory';
 import { bakeCube, bakedCubeMaterial } from '../utils/bakeCube';
@@ -302,29 +303,27 @@ async function playSelected() {
   }
   stopPlayback();
   const token = ++playToken;
-  const cube = await createPlaybackCube(node.alg);
-  if (!cube) return;
-  if (token !== playToken || !graph) {
-    cube.dispose();
+  const cube = await getPlaybackCube(node.alg);
+  if (!cube) {
+    console.warn('No cached player to play', node.alg);
     return;
   }
+  if (token !== playToken || !graph) return;
+  cube.reset();
   cube.object.position.set(0, 0, 0);
   cube.object.quaternion.identity();
   cube.object.scale.setScalar(1);
   await waitForCase(cube, bakedCubes.get(node.alg), () => token === playToken);
-  if (token !== playToken || !graph) {
-    cube.dispose();
-    return;
-  }
+  if (token !== playToken || !graph) return;
   mesh.add(cube.object);
   mesh.userData.playing = true;
   mesh.material = hiddenMaterial;
   playback = { mesh, cube, startAt: performance.now(), lastTimestamp: 0 };
 }
 
-// cubing.js applies the alg to a new player's pieces a few timer ticks after it is made.
-// Wait until the live cube, baked the same way, matches the node's baked cube, so the
-// swap doesn't flash a solved cube. Polls on setTimeout: requestAnimationFrame doesn't
+// The pieces reach a requested timestamp a timer tick or so after it is set (reset()
+// after an earlier playback, for one). Wait until the live cube, baked the same way,
+// matches the node's baked cube, so the swap doesn't flash a solved cube. Polls on setTimeout: requestAnimationFrame doesn't
 // fire during an XR session.
 async function waitForCase(cube: PlaybackCube, target: BufferGeometry | undefined, live: () => boolean) {
   const want = target?.attributes.position.array;
@@ -359,7 +358,7 @@ function stopPlayback() {
   playback = null;
   mesh.remove(cube.object);
   mesh.userData.playing = false;
-  cube.dispose();
+  cube.reset();
   applyHighlight();
 }
 
@@ -572,8 +571,10 @@ async function bakeAllCubes(nodeAlgs: string[]) {
     if (Math.abs(checksum - previous) < 1e-3) break;
     previous = checksum;
   }
-  // The hidden TwistyPlayers are no longer needed; free them.
-  clearTwisty3DCache();
+  // The hidden TwistyPlayers stay alive for alg playback: a player made during an XR
+  // session never builds its 3D scene (see getPlaybackCube). They are freed on unmount.
+  // Their hint stickers go, to match the baked cubes.
+  hideTwisty3DHintFacelets();
 }
 
 // Centre the layout on the anchor and push the anchor out so the graph's near side is
