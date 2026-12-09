@@ -110,6 +110,9 @@ const DIM_NODE_OPACITY = 0.2;
 // A poke counts within the node's radius, but never less than this, so small spheres
 // are still easy to hit.
 const MIN_POKE_RADIUS_M = 0.015;
+// Closing the fingers for a pinch can push the index tip into a cube just before the
+// pinch registers. A pinch on the same hand this soon after a poke undoes the poke.
+const POKE_UNDO_MS = 400;
 // Desktop preview: a press that moves less than this (px) is a click, not a drag.
 const CLICK_SLOP_PX = 4;
 
@@ -148,6 +151,8 @@ const controllers: Group[] = [];
 const hands: XRHandSpace[] = [];
 // Per hand: the node its index fingertip is inside, so a poke fires once on entry.
 const pokedIds: (string | null)[] = [null, null];
+// The last poke per hand, with the selection it replaced, so a following pinch can undo it.
+const lastPokes: ({ at: number; previous: string | null } | null)[] = [null, null];
 let selectedId: string | null = null;
 let pointerDownAt: { x: number; y: number; nodeId: string | null } | null = null;
 const dimMaterials = new Map<Material, Material>();
@@ -289,6 +294,7 @@ function pokedNode(tip: Vector3): any | null {
 function updatePoke() {
   if (!graph || !renderer?.xr.isPresenting) return;
   hands.forEach((hand, i) => {
+    if (hand.inputState.pinching) undoRecentPoke(i);
     const tip = hand.joints['index-finger-tip'];
     if (!tip?.visible || hand.inputState.pinching || drag || grab) {
       pokedIds[i] = null;
@@ -296,9 +302,21 @@ function updatePoke() {
     }
     tip.getWorldPosition(tipPos);
     const id = pokedNode(tipPos)?.id ?? null;
-    if (id && id !== pokedIds[i]) toggleSelect(id);
+    if (id && id !== pokedIds[i]) {
+      lastPokes[i] = { at: performance.now(), previous: selectedId };
+      toggleSelect(id);
+    }
     pokedIds[i] = id;
   });
+}
+
+// Called when hand i starts a pinch (three's pinch detection or the session's select).
+function undoRecentPoke(i: number) {
+  const poke = lastPokes[i];
+  lastPokes[i] = null;
+  if (!poke || performance.now() - poke.at > POKE_UNDO_MS) return;
+  selectedId = poke.previous;
+  applyHighlight();
 }
 
 // Turning the graph turns its cubes with it. This sets each cube's world orientation
@@ -602,6 +620,8 @@ function updateGrab() {
 }
 
 function onSelectStart(controller: Group) {
+  const i = controllers.indexOf(controller);
+  if (i >= 0) undoRecentPoke(i);
   // Handled next frame, when the controller's pose is current (transient pointers
   // only get a pose once the pinch starts).
   if (!drag && !grab) pendingSelect = controller;
@@ -882,6 +902,7 @@ onBeforeUnmount(() => {
   controllers.length = 0;
   hands.length = 0;
   pokedIds.fill(null);
+  lastPokes.fill(null);
   selectedId = null;
   dimMaterials.forEach((m) => m.dispose());
   dimMaterials.clear();
