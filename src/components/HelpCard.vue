@@ -12,7 +12,7 @@
     <h5>Building a graph</h5>
     <ul>
       <li>Drag an algorithm's <strong>⠿</strong> handle onto the canvas to add a node.</li>
-      <li>Connect a parent node's blue handle to the new node's red handle to append the parent nodes' moves to the new node.</li>
+      <li>Connect a parent node's blue handle to the new node's red handle to prepend the parent nodes' moves to the new node.</li>
       <li>The red handle is incoming; blue handles are outgoing.</li>
       <li>Click a handle to make it the incoming handle.</li>
       <li>Use <strong>M</strong> to add the mirrored algorithm or <strong>i</strong> to add its inverse.</li>
