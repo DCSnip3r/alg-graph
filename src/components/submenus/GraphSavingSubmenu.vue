@@ -2,6 +2,20 @@
   <div class="submenu">
     <CollapsibleHeader title="Graph Management" v-model="isVisible" />
   <div v-if="isVisible" class="submenu-content">
+      <!-- Example Graphs -->
+      <PartitionBlock heading="Examples">
+        <div class="example-graphs-section">
+          <ul v-if="exampleGraphs.length > 0" class="example-graph-list">
+            <li v-for="eg in exampleGraphs" :key="eg.name" class="example-graph-chip">
+              <button @click="handleLoadExampleGraph(eg.graph)" class="example-graph-chip-button">
+                {{ eg.name }}
+              </button>
+            </li>
+          </ul>
+          <p v-else>No example graphs found.</p>
+        </div>
+      </PartitionBlock>
+
       <!-- Save Current Graph -->
       <PartitionBlock heading="Save Current">
         <div class="save-graph-controls">
@@ -33,20 +47,6 @@
             <input type="file" ref="fileInputRef" @change="handleFileUpload" accept=".json" style="display: none;">
             <button @click="triggerFileInput" class="upload-button">Upload .json file</button>
           </div>
-        </div>
-      </PartitionBlock>
-
-      <!-- Example Graphs -->
-      <PartitionBlock heading="Examples">
-        <div class="example-graphs-section">
-          <ul v-if="exampleGraphs.length > 0" class="example-graph-list">
-            <li v-for="eg in exampleGraphs" :key="eg.name" class="example-graph-chip">
-              <button @click="handleLoadExampleGraph(eg.graph)" class="example-graph-chip-button">
-                {{ eg.name }}
-              </button>
-            </li>
-          </ul>
-          <p v-else>No example graphs found.</p>
         </div>
       </PartitionBlock>
     </div>
@@ -159,10 +159,6 @@ const {
   background-color: var(--color-success-hover);
 }
 
-.upload-graph-section {
-  margin-top: 15px; /* Add spacing above the section */
-}
-
 .upload-button {
   background-color: var(--color-secondary);
   color: var(--color-text-strong);
@@ -197,13 +193,13 @@ const {
 }
 
 .example-graphs-section {
-  margin-top: 15px;
+  margin-top: 6px;
 }
 
 .example-graph-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   list-style: none;
   padding: 0;
   margin: 0;
@@ -222,7 +218,9 @@ const {
   background: var(--color-chip-bg);
   border: none;
   color: var(--color-chip-text);
-  padding: 2px 10px;
+  /* Tall enough to hit with XR hand pointers */
+  min-height: 44px;
+  padding: 8px 16px;
   border-radius: var(--radius-pill);
   font-size: 0.95em;
   cursor: pointer;

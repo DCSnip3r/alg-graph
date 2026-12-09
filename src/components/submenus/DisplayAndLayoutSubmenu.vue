@@ -3,27 +3,6 @@
     <CollapsibleHeader title="Display and Layout" v-model="isVisible" />
 
     <div v-if="isVisible" class="submenu-layout">
-      <!-- 3D VIEW ROW (MOVED TO TOP) -->
-      <PartitionBlock heading="3D View">
-        <div class="action-row">
-          <div class="action-col">
-            <div class="row">
-              <button @click="emit('render-3d-request')" class="render-3d-button" aria-label="Render graph in 3D" title="Open 3D Force Graph Viewer">
-                🎨 Render in 3D
-              </button>
-            </div>
-            <div class="row">
-              <button @click="emit('render-vr-request')" class="render-3d-button" aria-label="Render graph in VR" title="Open VR Force Graph Viewer">
-                🥽 Render in VR
-              </button>
-            </div>
-          </div>
-          <div class="desc-col">
-            <p class="help-inline">Opens an interactive 3D force-directed graph visualization of your current graph. VR opens the same graph in an immersive WebXR view for a headset browser.</p>
-          </div>
-        </div>
-      </PartitionBlock>
-
       <!-- Display Toggles -->
       <PartitionBlock heading="Node & Label Style">
         <div class="setting-item">
@@ -149,7 +128,7 @@ import CollapsibleHeader from '../shared/CollapsibleHeader.vue';
 import PartitionBlock from '../shared/PartitionBlock.vue';
 import { useDisplaySettingsStore } from '../../stores/displaySettingsStore';
 
-const emit = defineEmits(['custom-layout-request', 'snap-to-grid-request', 'scale-graph-request', 'render-3d-request', 'render-vr-request']);
+const emit = defineEmits(['custom-layout-request', 'snap-to-grid-request', 'scale-graph-request']);
 
 const isVisible = ref(false);
 // Layout controls state
@@ -187,34 +166,30 @@ function applyCustomLayout() {
 .action-row { display:grid; grid-template-columns: minmax(260px, 1fr) minmax(140px, 220px); align-items:center; gap:10px; padding:8px 10px; }
 .action-row.auto-arrange-row { align-items:center; }
 .action-col { display:flex; flex-direction:column; gap:4px; }
-.desc-col { font-size:0.55rem; line-height:1.1; opacity:.85; display:flex; align-items:center; }
+.desc-col { font-size:0.7rem; line-height:1.3; opacity:.85; display:flex; align-items:center; }
 .desc-col .help-inline { margin:0; }
 .desc-col .warn { color:var(--color-warning); font-weight:600; }
-.row { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-.row-label { font-size:0.6rem; font-weight:600; text-transform:uppercase; letter-spacing:.5px; padding-right:4px; }
-.apply-button { background-color:var(--color-primary); color:var(--color-text-strong); border:none; padding:4px 8px; font-size:0.85rem; border-radius:var(--radius); cursor:pointer; transition:background-color .2s ease; }
+.row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.row-label { font-size:0.75rem; font-weight:600; text-transform:uppercase; letter-spacing:.5px; padding-right:4px; }
+.apply-button { background-color:var(--color-primary); color:var(--color-text-strong); border:none; padding:4px 12px; font-size:0.85rem; border-radius:var(--radius); cursor:pointer; transition:background-color .2s ease; }
 .apply-button:hover { background-color:var(--color-primary-hover); }
 .grid-row { margin-bottom:2px; }
 .scale-row { margin-top:2px; }
-.mini-input, .mini-select { font-size:0.65rem; padding:2px 4px; height:22px; }
-.snap-button { background:var(--color-secondary); color:var(--color-text-strong); border:none; padding:2px 8px; font-size:0.65rem; border-radius:var(--radius); cursor:pointer; height:22px; }
+.mini-input, .mini-select { font-size:0.8rem; padding:2px 6px; height:32px; }
+.snap-button { background:var(--color-secondary); color:var(--color-text-strong); border:none; padding:2px 12px; font-size:0.8rem; border-radius:var(--radius); cursor:pointer; height:32px; }
 .snap-button:hover { background:var(--color-secondary-hover); }
-.render-3d-button { background:var(--color-success); color:var(--color-text-strong); border:none; padding:6px 16px; font-size:0.75rem; border-radius:var(--radius); cursor:pointer; font-weight:600; transition:background-color .2s ease; width:100%; }
-.render-3d-button:hover { background:var(--color-success-hover); }
-.scale-buttons { display:inline-flex; align-items:center; gap:4px; }
-.scale-button { background:var(--color-secondary); color:var(--color-text-strong); border:none; width:22px; height:22px; border-radius:var(--radius); font-size:0.85rem; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; line-height:1; }
+.scale-buttons { display:inline-flex; align-items:center; gap:6px; }
+.scale-button { background:var(--color-secondary); color:var(--color-text-strong); border:none; width:32px; height:32px; border-radius:var(--radius); font-size:1rem; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; line-height:1; }
 .scale-button:hover { background:var(--color-secondary-hover); }
-.scale-display { font-size:0.6rem; min-width:34px; text-align:center; background:var(--color-surface); padding:2px 4px; border-radius:var(--radius); }
-.apply-button.mini { padding:2px 8px; font-size:0.65rem; height:22px; }
+.scale-display { font-size:0.75rem; min-width:40px; text-align:center; background:var(--color-surface); padding:2px 4px; border-radius:var(--radius); }
+.apply-button.mini { padding:2px 12px; font-size:0.8rem; height:32px; }
 .input-with-unit { display:inline-flex; align-items:center; gap:2px; background:var(--color-surface); padding:0 4px; border-radius:var(--radius); }
-.input-with-unit .mini-input { border:none; background:transparent; width:50px; }
-.input-with-unit .unit { font-size:0.55rem; opacity:.8; }
+.input-with-unit .mini-input { border:none; background:transparent; width:56px; }
+.input-with-unit .unit { font-size:0.7rem; opacity:.8; }
 .auto-arrange-header { margin-top:2px; }
 .option-row.top-row { margin-top:2px; }
 .spacing-row { margin-top:4px; }
 
-/* Slightly taller inputs for clarity */
-.auto-arrange-row .mini-select, .auto-arrange-row .mini-input { height:24px; }
 
 .setting-item {
   margin: 10px 0;

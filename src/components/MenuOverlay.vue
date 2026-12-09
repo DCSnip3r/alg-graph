@@ -5,8 +5,19 @@
       <span class="chevron" :class="{ 'rotated': isVisible }">▼</span>
     </div>
     <div v-show="isVisible" class="menu-content-wrapper">
+      <div class="quick-actions">
+        <button class="action-btn" @click="emit('render-3d-request')" title="Open the 3D force graph viewer">
+          🎨 Render in 3D
+        </button>
+        <button class="action-btn" @click="emit('render-vr-request')" title="Open the graph in WebXR (AR passthrough or VR) for a headset browser">
+          🥽 Render in VR
+        </button>
+        <button class="action-btn" @click="emit('open-tree-generator')" title="Build many nodes at once from a list of algs">
+          🌳 Tree Generator
+        </button>
+      </div>
       <hr class="submenu-divider" />
-      <AlgorithmsSubmenu @open-tree-generator="emit('open-tree-generator')" />
+      <AlgorithmsSubmenu />
       <hr class="submenu-divider" />
       <GraphSavingSubmenu 
         :saveStatus="props.saveStatus" 
@@ -20,8 +31,6 @@
         @custom-layout-request="emit('custom-layout-request', $event)"
         @snap-to-grid-request="emit('snap-to-grid-request', $event)"
         @scale-graph-request="emit('scale-graph-request', $event)"
-        @render-3d-request="emit('render-3d-request')"
-        @render-vr-request="emit('render-vr-request')"
       />
     </div>
   </div>
@@ -95,6 +104,31 @@ const { isVisible, toggleVisibility } = useCollapsible(true);
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* Primary actions, sized for touch and XR hand pointers */
+.quick-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.action-btn {
+  min-height: 48px;
+  padding: 8px 12px;
+  background: var(--color-success);
+  color: var(--color-text-strong);
+  border: none;
+  border-radius: var(--radius);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.2s ease;
+}
+
+.action-btn:hover {
+  background: var(--color-success-hover);
 }
 
 .submenu-divider {

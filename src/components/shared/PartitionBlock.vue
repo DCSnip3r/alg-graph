@@ -70,7 +70,7 @@ const toggle = () => {
 }
 
 .block-heading {
-  font-size: 0.55rem;
+  font-size: 0.7rem;
   letter-spacing: 0.5px;
   text-transform: uppercase;
   opacity: 0.75;
