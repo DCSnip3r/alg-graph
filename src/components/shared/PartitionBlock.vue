@@ -7,7 +7,7 @@
       @click="collapsible && toggle()"
     >
       <div class="block-heading">{{ heading }}</div>
-      <span v-if="collapsible" class="chevron" :class="{ 'rotated': !isExpanded }">▲</span>
+      <span v-if="collapsible" class="chevron" :class="{ collapsed: !isExpanded }">▾</span>
     </div>
     <div v-if="!collapsible || isExpanded" class="block-content">
       <slot></slot>
@@ -46,22 +46,17 @@ const toggle = () => {
 </script>
 
 <style scoped>
+/* A labeled group inside a submenu. Unshaded: the submenu headers already separate sections. */
 .partition-block {
-  background: var(--color-bg-deep);
-  padding: 8px 10px 10px;
-  border-radius: var(--radius);
-  box-shadow: 0 0 0 1px var(--color-panel) inset;
-  margin: 8px 4px;
-}
-
-.partition-block:first-of-type {
-  margin-top: 6px;
+  padding: 0 var(--space-2);
+  margin: var(--space-3) 0;
+  text-align: left;
 }
 
 .block-heading-wrapper {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: var(--space-2);
 }
 
 .block-heading-wrapper.collapsible {
@@ -70,38 +65,21 @@ const toggle = () => {
 }
 
 .block-heading {
-  font-size: 0.55rem;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  opacity: 0.75;
-  margin: 0 0 6px;
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
   font-weight: 600;
 }
 
-.block-heading-wrapper .block-heading {
-  margin-bottom: 0;
-}
-
 .block-heading-wrapper + .block-content {
-  margin-top: 6px;
-}
-
-.chevron {
-  transition: transform 0.2s ease;
-  font-size: 0.7rem;
-  opacity: 0.75;
-}
-
-.chevron.rotated {
-  transform: rotate(180deg);
+  margin-top: var(--space-2);
 }
 
 .block-content :deep(.setting-item) {
-  margin: 6px 0;
+  margin: var(--space-2) 0;
   padding-left: 0;
 }
 
 .block-content :deep(.inline-setting) {
-  gap: 8px;
+  gap: var(--space-2);
 }
 </style>

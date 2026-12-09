@@ -22,7 +22,7 @@ Run: `pnpm dev`, `pnpm test` (Vitest, composables only). `node scripts/verify-al
 - [Graph model | nodes, edges, propagation, confluence](graph_model.md)
 - [Alg notation | supported cubing.js syntax, simplification rules, planned shorthand discovery](alg_notation.md)
 - [Tree generator | level-based batch node creation and its input syntax](tree_generator.md)
-- [3D view | 2D → 3D/VR handoff, cube objects, VR route](view_3d.md)
+- [3D view | 2D → 3D/XR handoff, cube objects, XR route](view_3d.md)
 - [UI and styling | menu structure, where styles live](ui_and_styling.md)
 - [Handoffs | briefs for upcoming sessions](handoffs/): [alg shorthand discovery](handoffs/alg_shorthand_discovery.md), [VR route](handoffs/vr_route.md)
 - [Open items | refactor candidates and known issues](../open_items.md)
@@ -34,4 +34,4 @@ The per-folder READMEs under [src/](../src/) were written by Copilot and are par
 - [src/components/](../src/components/): Vue SFCs. [AlgGraph.vue](../src/components/AlgGraph.vue) is the 2D orchestrator and wires composables to Vue Flow.
 - [src/composables/](../src/composables/): domain logic, injected with Vue Flow callbacks (`addNodes`, `updateNodeData`, ...) by AlgGraph.
 - [src/stores/](../src/stores/): Pinia. Display settings, alg presets, saved graphs (localStorage), and the 2D→3D handoff store.
-- [src/router/index.ts](../src/router/index.ts): hash router. `/` is the 2D editor, `/3d` the force graph, `/vr` the same graph in WebXR.
+- [src/router/index.ts](../src/router/index.ts): hash router. `/` is the 2D editor, `/3d` the force graph, `/vr` the same graph in WebXR (AR passthrough or VR).
