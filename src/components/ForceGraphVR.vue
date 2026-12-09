@@ -10,12 +10,15 @@
       <button v-if="vrSupported" class="xr-button" :disabled="isLoading" @click="enterXR('immersive-vr')">
         Enter VR
       </button>
+      <button class="xr-button" :disabled="isLoading" @click="playSelected">
+        ▶ Play selected alg
+      </button>
       <div class="hint-text">
         <template v-if="!arSupported && !vrSupported">
-          This browser has no immersive WebXR support. Drag a cube to move it; drag elsewhere to orbit. Click a cube to highlight every path to it; click it again or click empty space to clear.
+          This browser has no immersive WebXR support. Drag a cube to move it; drag elsewhere to orbit. Click a cube to highlight every path to it; click it again or click empty space to clear. "Play selected alg" plays the selected cube's alg on it.
         </template>
         <template v-else>
-          Point at a cube or an edge (or look straight at it) to see its alg. Pinch or trigger on a cube to drag it; anywhere else to grab, move and turn the whole graph. Poke a cube with your fingertip to highlight every path to it from Solved; poke it again to clear. Exiting AR/VR returns to the editor.
+          Point at a cube or an edge (or look straight at it) to see its alg. Pinch or trigger on a cube to drag it; anywhere else to grab, move and turn the whole graph. Poke a cube with your fingertip to highlight every path to it from Solved; poke it again to clear. With a cube poked, "▶ Play alg" in the panel below plays its alg on it. Exiting AR/VR returns to the editor.
         </template>
       </div>
     </div>
@@ -68,7 +71,13 @@ import type { XRHandSpace } from 'three';
 import ThreeForceGraph from 'three-forcegraph';
 import { useGraphDataStore } from '../stores/graphDataStore';
 import { ancestorsOf, convertToForceGraphData, endId, layoutPositions } from '../utils/graphConverter';
-import { preloadTwisty3DNodes, getTwisty3DNode, clearTwisty3DCache } from '../utils/twisty3DNodeFactory';
+import {
+  preloadTwisty3DNodes,
+  getTwisty3DNode,
+  clearTwisty3DCache,
+  createPlaybackCube,
+  type PlaybackCube,
+} from '../utils/twisty3DNodeFactory';
 import { bakeCube, bakedCubeMaterial } from '../utils/bakeCube';
 
 // Sizes in metres. 'local' reference space: origin at the head when the session starts, -Z forward.
@@ -94,7 +103,7 @@ const CUBE_ARROW_RADIUS = 1.5 * CUBE_SCALE * 1.15;
 const CUBE_VAL = (CUBE_ARROW_RADIUS / NODE_REL_SIZE) ** 3;
 const SPHERE_COLOR = '#ffffff';
 
-// In-world action buttons: reset cube orientation, save layout, exit. DOM buttons are hidden
+// In-world action buttons: play alg, reset cube orientation, save layout, exit. DOM buttons are hidden
 // during an immersive session, so these are planes in the scene, picked by ray. They
 // sit in a row below the line of sight between the user and the graph, tilted to face them.
 const BUTTON_HEIGHT_M = 0.05;
@@ -102,6 +111,15 @@ const BUTTON_GAP_M = 0.015;
 const BUTTON_BAR_POS = new Vector3(0, -0.4, -0.45);
 const SAVE_LAYOUT_LABEL = '💾 Save layout';
 const SAVE_LAYOUT_DONE = '✓ Layout saved';
+const PLAY_LABEL = '▶ Play alg';
+const PLAY_NEEDS_SELECTION = 'Poke a cube first';
+
+// Alg playback: the selected cube's alg plays once, case → solved, at cubing's default
+// tempo, holds solved this long, then the cube goes back to its baked case.
+const PLAY_HOLD_MS = 1500;
+// How long to wait for a new playback cube to show the case before swapping it in anyway.
+const PLAY_READY_MAX_MS = 2000;
+const PLAY_READY_POLL_MS = 30;
 
 // Selecting a node (poke it with an index fingertip, or click it in the desktop preview)
 // highlights every path into it from Solved, confluence edges included, and dims the rest.
@@ -160,6 +178,12 @@ const bakedCubes = new Map<string, BufferGeometry>();
 const raycaster = new Raycaster();
 const pointer = new Vector2(2, 2); // off-screen until the mouse moves
 let leaving = false;
+
+// The cube playing its alg, if any: a live cubing.js object added under the node's
+// baked mesh, whose own material is swapped for an invisible one meanwhile.
+let playback: { mesh: Mesh; cube: PlaybackCube; startAt: number; lastTimestamp: number } | null = null;
+let playToken = 0; // bumped to cancel a playback that is still loading
+const hiddenMaterial = new MeshBasicMaterial({ visible: false });
 
 // Interaction state. A select (trigger, pinch) on a node drags it; anywhere else it
 // grabs the whole graph, which then follows the hand's movement and twist.
@@ -252,7 +276,8 @@ function applyHighlight() {
     if (!obj?.isMesh) continue;
     obj.userData.baseMaterial ??= obj.material;
     const material = obj.userData.baseMaterial as Material;
-    obj.material = !lit || lit.has(node.id) ? material : dimmed(material);
+    if (obj.userData.playing) obj.material = hiddenMaterial;
+    else obj.material = !lit || lit.has(node.id) ? material : dimmed(material);
   }
 }
 
@@ -260,6 +285,91 @@ function applyHighlight() {
 function toggleSelect(id: string) {
   selectedId = selectedId === id ? null : id;
   applyHighlight();
+}
+
+// --- Alg playback -------------------------------------------------------------------
+
+// A baked cube is one merged mesh and can't animate. Playing swaps in a live cubing.js
+// cube under the node's mesh (same place, CUBE_SCALE and orientation) and hides the
+// mesh's own geometry; updatePlayback drives it from the XR frame loop.
+let playButtonTimer: ReturnType<typeof setTimeout> | null = null;
+async function playSelected() {
+  const node = selectedId && graph?.graphData().nodes.find((n: any) => n.id === selectedId);
+  const mesh = node?.__threeObj as Mesh | undefined;
+  if (!node?.alg || !mesh?.userData.isCube) {
+    flashPlayButton();
+    return;
+  }
+  stopPlayback();
+  const token = ++playToken;
+  const cube = await createPlaybackCube(node.alg);
+  if (!cube) return;
+  if (token !== playToken || !graph) {
+    cube.dispose();
+    return;
+  }
+  cube.object.position.set(0, 0, 0);
+  cube.object.quaternion.identity();
+  cube.object.scale.setScalar(1);
+  await waitForCase(cube, bakedCubes.get(node.alg), () => token === playToken);
+  if (token !== playToken || !graph) {
+    cube.dispose();
+    return;
+  }
+  mesh.add(cube.object);
+  mesh.userData.playing = true;
+  mesh.material = hiddenMaterial;
+  playback = { mesh, cube, startAt: performance.now(), lastTimestamp: 0 };
+}
+
+// cubing.js applies the alg to a new player's pieces a few timer ticks after it is made.
+// Wait until the live cube, baked the same way, matches the node's baked cube, so the
+// swap doesn't flash a solved cube. Polls on setTimeout: requestAnimationFrame doesn't
+// fire during an XR session.
+async function waitForCase(cube: PlaybackCube, target: BufferGeometry | undefined, live: () => boolean) {
+  const want = target?.attributes.position.array;
+  const until = performance.now() + PLAY_READY_MAX_MS;
+  while (want && live() && performance.now() < until) {
+    const geometry = bakeCube(cube.object);
+    const have = geometry?.attributes.position.array;
+    geometry?.dispose();
+    if (have && have.length === want.length && have.every((v, i) => Math.abs(v - want[i]) < 1e-4)) return;
+    await new Promise((r) => setTimeout(r, PLAY_READY_POLL_MS));
+  }
+  if (want && live()) console.warn('Playback cube did not match the baked case; playing anyway.');
+}
+
+// Called every frame. Timestamps only move forward; the last one lands on the end.
+function updatePlayback() {
+  if (!playback) return;
+  const { cube } = playback;
+  const elapsed = performance.now() - playback.startAt;
+  const timestamp = Math.min(elapsed, cube.duration);
+  if (timestamp !== playback.lastTimestamp) {
+    cube.setTimestamp(timestamp);
+    playback.lastTimestamp = timestamp;
+  }
+  if (elapsed >= cube.duration + PLAY_HOLD_MS) stopPlayback();
+}
+
+function stopPlayback() {
+  playToken++;
+  if (!playback) return;
+  const { mesh, cube } = playback;
+  playback = null;
+  mesh.remove(cube.object);
+  mesh.userData.playing = false;
+  cube.dispose();
+  applyHighlight();
+}
+
+// With nothing playable selected, the button says so for a moment.
+function flashPlayButton() {
+  const button = buttons.find((b) => b.userData.action === playSelected);
+  if (!button) return;
+  drawButton(button, PLAY_NEEDS_SELECTION);
+  if (playButtonTimer) clearTimeout(playButtonTimer);
+  playButtonTimer = setTimeout(() => drawButton(button, PLAY_LABEL), 1500);
 }
 
 // --- Poke ---------------------------------------------------------------------------
@@ -399,6 +509,8 @@ function drawButton(button: Mesh, text: string) {
 // the user's start position.
 function makeButtonBar(): Group {
   buttons.push(
+    // Plays the selected (poked) cube's alg on it.
+    makeButton([PLAY_LABEL, PLAY_NEEDS_SELECTION], playSelected),
     makeButton(['⟲ Reset cube orientation'], resetCubeOrientation),
     makeButton([SAVE_LAYOUT_LABEL, SAVE_LAYOUT_DONE], saveLayout),
     // Ending the session routes back to the 2D editor (see enterXR).
@@ -832,6 +944,7 @@ function buildScene(container: HTMLElement) {
     updateDrag();
     updateGrab();
     updatePoke();
+    updatePlayback();
     graph.tickFrame();
     if (!settled) placeGraph();
     if (!renderer!.xr.isPresenting) controls?.update();
@@ -870,6 +983,8 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   leaving = true;
+  stopPlayback();
+  if (playButtonTimer) clearTimeout(playButtonTimer);
   window.removeEventListener('resize', onResize);
   window.removeEventListener('pointerup', onPointerUp);
   renderer?.domElement.removeEventListener('pointermove', setPointer);

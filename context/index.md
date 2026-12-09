@@ -24,7 +24,7 @@ Run: `pnpm dev`, `pnpm test` (Vitest: composables, plus `ancestorsOf` in graphCo
 - [Tree generator | level-based batch node creation and its input syntax](tree_generator.md)
 - [3D view | 2D → 3D/XR handoff, cube objects, XR route](view_3d.md)
 - [UI and styling | menu structure, where styles live](ui_and_styling.md)
-- [Handoffs | briefs for upcoming sessions](handoffs/): [alg shorthand discovery](handoffs/alg_shorthand_discovery.md), [VR route](handoffs/vr_route.md)
+- [Handoffs | briefs for upcoming sessions](handoffs/): [alg shorthand discovery](handoffs/alg_shorthand_discovery.md), [VR route](handoffs/vr_route.md), [alg playback on a cube](handoffs/twisty_playback.md)
 - [Open items | refactor candidates and known issues](../open_items.md)
 
 The per-folder READMEs under [src/](../src/) were written by Copilot and are partly stale. Trust code over them.

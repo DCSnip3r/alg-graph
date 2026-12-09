@@ -157,6 +157,68 @@ export function getAllPuzzleObjects(): Object3D[] {
   return allPuzzleObjects;
 }
 
+/** A live cube for playing one alg, driven by setting its timestamp. See createPlaybackCube. */
+export interface PlaybackCube {
+  /** The cubing.js puzzle object, at scale 1. */
+  object: Object3D;
+  /** Length of the alg at tempoScale 1, in ms. */
+  duration: number;
+  /** Moves the pieces to `ms` into the alg (0 = the case, duration = solved). */
+  setTimestamp(ms: number): void;
+  dispose(): void;
+}
+
+/**
+ * Makes a hidden TwistyPlayer for one alg, with the same setup as the cached cubes
+ * (x2, anchored at the end), so timestamp 0 is the node's case and the end is solved.
+ * Not cached: animating it affects only this object. Hint stickers are off, as on the
+ * baked XR cubes.
+ *
+ * Driven by timestamp rather than play(): cubing's playback advances from
+ * window.requestAnimationFrame, which doesn't fire in an immersive WebXR session.
+ * Setting the timestamp reaches the pieces through cubing's prop listeners, which
+ * run on setTimeout and promises, so it works from renderer.setAnimationLoop.
+ * The pieces lag the call by a timer tick.
+ */
+export async function createPlaybackCube(alg: string): Promise<PlaybackCube | null> {
+  const container = document.createElement('div');
+  container.style.cssText =
+    'position:fixed;bottom:0;left:0;width:50px;height:50px;opacity:0.01;pointer-events:none;z-index:-1';
+  document.body.appendChild(container);
+  const player = new TwistyPlayer({
+    alg,
+    experimentalSetupAlg: 'x2',
+    experimentalSetupAnchor: 'end',
+    visualization: '3D',
+    background: 'none',
+    controlPanel: 'none',
+    hintFacelets: 'none',
+  });
+  player.style.width = '50px';
+  player.style.height = '50px';
+  container.appendChild(player);
+  const dispose = () => container.remove();
+  try {
+    player.timestamp = 0;
+    const [object, timeRange] = await Promise.race([
+      Promise.all([player.experimentalCurrentThreeJSPuzzleObject(), player.experimentalModel.timeRange.get()]),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), PUZZLE_LOAD_TIMEOUT_MS)),
+    ]);
+    return {
+      object: object as unknown as Object3D,
+      duration: timeRange.end - timeRange.start,
+      setTimestamp: (ms) => {
+        player.timestamp = timeRange.start + ms;
+      },
+      dispose,
+    };
+  } catch (error) {
+    console.warn('Could not create a playback cube for', alg, error);
+    dispose();
+    return null;
+  }
+}
+
 /**
  * Clears the puzzle cache and cleans up DOM elements.
  */
