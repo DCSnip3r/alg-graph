@@ -21,7 +21,7 @@
   /* Actions */
   --color-primary: #007bff;
   --color-primary-hover: #0056b3;
-  --color-success: #28a745;      /* save, load, render, generate */
+  --color-success: #28a745;      /* success feedback */
   --color-success-hover: #218838;
   --color-secondary: #6c757d;    /* upload, download, snap, +/- */
   --color-secondary-hover: #5a6268;
@@ -36,6 +36,18 @@
 
   --radius: 4px;
   --radius-pill: 16px;
+
+  /* Spacing scale. Use these instead of one-off px values. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+
+  /* Type scale */
+  --text-xs: 0.7rem;   /* section labels, units */
+  --text-sm: 0.8rem;   /* compact controls, help text */
+  --text-md: 0.9rem;   /* buttons, body */
+  --text-lg: 1rem;     /* submenu titles */
   --font-sans: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
 
   font-family: var(--font-sans);
@@ -82,4 +94,57 @@ button:hover {
 button:focus,
 button:focus-visible {
   outline: 4px auto -webkit-focus-ring-color;
+}
+
+/*
+ * Button variants. Plain <button> is the primary (blue) style.
+ * Neutral: routine actions. Danger outline: destructive actions, filled on hover.
+ */
+.btn-neutral {
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+}
+.btn-neutral:hover {
+  background-color: var(--color-border-subtle);
+}
+
+.btn-danger-outline {
+  background-color: transparent;
+  color: var(--color-danger);
+  border: 1px solid var(--color-danger);
+}
+.btn-danger-outline:hover {
+  background-color: var(--color-danger);
+  color: var(--color-text-strong);
+}
+
+/* Content of a submenu: a dark line on the left ties it to the section band above */
+.submenu-body {
+  /* flow-root keeps the first and last child's margins inside, so the line starts right under the band */
+  display: flow-root;
+  border-left: 3px solid var(--color-bg-deep);
+  margin-top: 0;
+  padding-left: var(--space-1);
+}
+
+/* Menu checkboxes: larger than the ~13px browser default so they are easier to hit */
+.menu-overlay input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+/* Disclosure arrow shared by the menu, submenu and partition headers */
+.chevron {
+  display: inline-block;
+  font-size: var(--text-sm);
+  opacity: 0.75;
+  transition: transform 0.2s ease;
+}
+.chevron.collapsed {
+  transform: rotate(-90deg);
 }

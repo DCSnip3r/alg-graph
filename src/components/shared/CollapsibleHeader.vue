@@ -1,7 +1,7 @@
 <template>
-  <div class="collapsible-header" @click="toggle">
+  <div class="collapsible-header" :class="{ open: modelValue }" @click="toggle">
     <h4>{{ title }}</h4>
-    <span class="chevron" :class="{ 'rotated': !modelValue }">▲</span>
+    <span class="chevron" :class="{ collapsed: !modelValue }">▾</span>
   </div>
 </template>
 
@@ -19,27 +19,27 @@ const toggle = () => {
 </script>
 
 <style scoped>
+/* Section band: marks where each submenu starts */
 .collapsible-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-bg-deep);
+  border-radius: var(--radius);
   cursor: pointer;
-  font-weight: bold;
   user-select: none;
-  padding: 5px 10px; /* Add padding for better click area */
+}
+
+/* Square the corner the content's left line runs down from */
+.collapsible-header.open {
+  border-bottom-left-radius: 0;
 }
 
 .collapsible-header h4 {
-  margin: 4px; /* Remove default margins */
-  font-size: 1rem; /* Adjust font size for better spacing */
-  line-height: 1.2; /* Reduce line height for compactness */
-}
-
-.collapsible-header .chevron {
-  transition: transform 0.2s ease;
-}
-
-.collapsible-header .chevron.rotated {
-  transform: rotate(180deg);
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: bold;
+  line-height: 1.2;
 }
 </style>
