@@ -12,10 +12,10 @@
       </button>
       <div class="hint-text">
         <template v-if="!arSupported && !vrSupported">
-          This browser has no immersive WebXR support. Drag a cube to move it; drag elsewhere to orbit.
+          This browser has no immersive WebXR support. Drag a cube to move it; drag elsewhere to orbit. Click a cube to highlight every path to it; click it again or click empty space to clear.
         </template>
         <template v-else>
-          Point at a cube or an edge (or look straight at it) to see its alg. Pinch or trigger on a cube to drag it; anywhere else to grab, move and turn the whole graph. Exiting AR/VR returns to the editor.
+          Point at a cube or an edge (or look straight at it) to see its alg. Pinch or trigger on a cube to drag it; anywhere else to grab, move and turn the whole graph. Poke a cube with your fingertip to highlight every path to it from Solved; poke it again to clear. Exiting AR/VR returns to the editor.
         </template>
       </div>
     </div>
@@ -43,6 +43,7 @@ import {
   DirectionalLight,
   Group,
   DoubleSide,
+  Material,
   Line,
   LineBasicMaterial,
   Matrix4,
@@ -63,9 +64,10 @@ import {
   WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import type { XRHandSpace } from 'three';
 import ThreeForceGraph from 'three-forcegraph';
 import { useGraphDataStore } from '../stores/graphDataStore';
-import { convertToForceGraphData, layoutPositions } from '../utils/graphConverter';
+import { ancestorsOf, convertToForceGraphData, endId, layoutPositions } from '../utils/graphConverter';
 import { preloadTwisty3DNodes, getTwisty3DNode, clearTwisty3DCache } from '../utils/twisty3DNodeFactory';
 import { bakeCube, bakedCubeMaterial } from '../utils/bakeCube';
 
@@ -101,6 +103,16 @@ const BUTTON_BAR_POS = new Vector3(0, -0.4, -0.45);
 const SAVE_LAYOUT_LABEL = '💾 Save layout';
 const SAVE_LAYOUT_DONE = '✓ Layout saved';
 
+// Selecting a node (poke it with an index fingertip, or click it in the desktop preview)
+// highlights every path into it from Solved, confluence edges included, and dims the rest.
+const DIM_LINK_ALPHA = 0.15;
+const DIM_NODE_OPACITY = 0.2;
+// A poke counts within the node's radius, but never less than this, so small spheres
+// are still easy to hit.
+const MIN_POKE_RADIUS_M = 0.015;
+// Desktop preview: a press that moves less than this (px) is a click, not a drag.
+const CLICK_SLOP_PX = 4;
+
 // While dragging a node the simulation keeps running at this alpha, as in 3d-force-graph.
 const DRAG_ALPHA_TARGET = 0.3;
 
@@ -133,6 +145,12 @@ const buttons: Mesh[] = [];
 let labelText = '';
 let xrSession: XRSession | null = null;
 const controllers: Group[] = [];
+const hands: XRHandSpace[] = [];
+// Per hand: the node its index fingertip is inside, so a poke fires once on entry.
+const pokedIds: (string | null)[] = [null, null];
+let selectedId: string | null = null;
+let pointerDownAt: { x: number; y: number; nodeId: string | null } | null = null;
+const dimMaterials = new Map<Material, Material>();
 const bakedCubes = new Map<string, BufferGeometry>();
 const raycaster = new Raycaster();
 const pointer = new Vector2(2, 2); // off-screen until the mouse moves
@@ -189,6 +207,99 @@ const nodeThreeObject = (links: any[]) => (node: any) => {
   mesh.userData.isCube = true;
   return mesh;
 };
+
+// --- Path highlight ---------------------------------------------------------------
+
+function withAlpha(color: string, alpha: number): string {
+  const hex = new Color(color).getHex();
+  return `rgba(${(hex >> 16) & 255}, ${(hex >> 8) & 255}, ${hex & 255}, ${alpha})`;
+}
+
+// A see-through copy of a node material that doesn't write depth, so dimmed nodes
+// don't hide what's behind them.
+function dimmed(material: Material): Material {
+  let dim = dimMaterials.get(material);
+  if (!dim) {
+    dim = material.clone();
+    dim.transparent = true;
+    dim.opacity = DIM_NODE_OPACITY;
+    dim.depthWrite = false;
+    dimMaterials.set(material, dim);
+  }
+  return dim;
+}
+
+// three-forcegraph shares link materials by colour string and its opacity settings are
+// global, so links are dimmed through their colour: an rgba() string gets its own
+// material, with the alpha multiplied in. Arrow opacity is 3 × the colour's alpha.
+// Node objects are ours, so their materials are swapped directly.
+function applyHighlight() {
+  if (!graph) return;
+  const { nodes, links } = graph.graphData();
+  const lit = selectedId ? ancestorsOf(selectedId, links) : null;
+  const isLit = (l: any) => !lit || lit.has(endId(l.target));
+  const base = (l: any) => l.color || '#999999';
+  graph
+    .linkColor((l: any) => (isLit(l) ? base(l) : withAlpha(base(l), DIM_LINK_ALPHA)))
+    .linkDirectionalArrowColor((l: any) => (isLit(l) ? base(l) : withAlpha(base(l), DIM_LINK_ALPHA / 3)));
+  for (const node of nodes) {
+    const obj = node.__threeObj as Mesh | undefined;
+    if (!obj?.isMesh) continue;
+    obj.userData.baseMaterial ??= obj.material;
+    const material = obj.userData.baseMaterial as Material;
+    obj.material = !lit || lit.has(node.id) ? material : dimmed(material);
+  }
+}
+
+// Selecting the selected node again clears the highlight.
+function toggleSelect(id: string) {
+  selectedId = selectedId === id ? null : id;
+  applyHighlight();
+}
+
+// --- Poke ---------------------------------------------------------------------------
+
+const tipPos = new Vector3();
+const nodePos = new Vector3();
+
+function pokeRadius(node: any): number {
+  const val = node.collapsed ? node.val || 1 : CUBE_VAL;
+  return Math.max(NODE_REL_SIZE * Math.cbrt(val) * GRAPH_SCALE, MIN_POKE_RADIUS_M);
+}
+
+// The node an index fingertip is inside, if any (nearest centre wins).
+function pokedNode(tip: Vector3): any | null {
+  let best: any = null;
+  let bestDist = Infinity;
+  for (const node of graph.graphData().nodes) {
+    const obj = node.__threeObj as Object3D | undefined;
+    if (!obj) continue;
+    obj.getWorldPosition(nodePos);
+    const d = nodePos.distanceTo(tip);
+    if (d < pokeRadius(node) && d < bestDist) {
+      best = node;
+      bestDist = d;
+    }
+  }
+  return best;
+}
+
+// A fingertip entering a node selects it. Pinching hands are skipped: a pinch is a
+// drag or grab, and the fingertip may pass through a cube on the way.
+function updatePoke() {
+  if (!graph || !renderer?.xr.isPresenting) return;
+  hands.forEach((hand, i) => {
+    const tip = hand.joints['index-finger-tip'];
+    if (!tip?.visible || hand.inputState.pinching || drag || grab) {
+      pokedIds[i] = null;
+      return;
+    }
+    tip.getWorldPosition(tipPos);
+    const id = pokedNode(tipPos)?.id ?? null;
+    if (id && id !== pokedIds[i]) toggleSelect(id);
+    pokedIds[i] = id;
+  });
+}
 
 // Turning the graph turns its cubes with it. This sets each cube's world orientation
 // back to what it was at load (identity), whatever the graph's current rotation.
@@ -568,6 +679,10 @@ function addControllers() {
     controller.addEventListener('selectend', () => onSelectEnd(controller));
     scene.add(controller);
     controllers.push(controller);
+    // Hand joints (for poke). three fills them in when hand tracking is on.
+    const hand = renderer.xr.getHand(i);
+    scene.add(hand);
+    hands.push(hand);
   }
 }
 
@@ -622,14 +737,26 @@ function onPointerDown(e: PointerEvent) {
   setPointer(e);
   aimRay('mouse');
   const hit = pick();
+  pointerDownAt = { x: e.clientX, y: e.clientY, nodeId: hit?.type === 'node' ? hit.data.id : null };
   if (hit?.type === 'node') {
     startDrag('mouse', hit);
     e.stopPropagation();
   }
 }
 
-function onPointerUp() {
+// A click (press and release without moving) on a node selects it; on empty space it
+// clears the selection.
+function onPointerUp(e: PointerEvent) {
   if (drag?.source === 'mouse') endDrag();
+  const down = pointerDownAt;
+  pointerDownAt = null;
+  if (!down || renderer?.xr.isPresenting) return;
+  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > CLICK_SLOP_PX) return;
+  if (down.nodeId) toggleSelect(down.nodeId);
+  else if (selectedId) {
+    selectedId = null;
+    applyHighlight();
+  }
 }
 
 function buildScene(container: HTMLElement) {
@@ -684,6 +811,7 @@ function buildScene(container: HTMLElement) {
     handlePendingSelect();
     updateDrag();
     updateGrab();
+    updatePoke();
     graph.tickFrame();
     if (!settled) placeGraph();
     if (!renderer!.xr.isPresenting) controls?.update();
@@ -752,6 +880,11 @@ onBeforeUnmount(() => {
   drag = null;
   grab = null;
   controllers.length = 0;
+  hands.length = 0;
+  pokedIds.fill(null);
+  selectedId = null;
+  dimMaterials.forEach((m) => m.dispose());
+  dimMaterials.clear();
   bakedCubes.forEach((g) => g.dispose());
   bakedCubes.clear();
   clearTwisty3DCache();

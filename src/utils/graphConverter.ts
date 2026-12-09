@@ -93,3 +93,31 @@ export function layoutPositions(
   }
   return positions;
 }
+
+/** A force-graph link end: an id before the layout starts, the node object after. */
+export const endId = (end: any): string => (typeof end === 'object' ? end.id : end);
+
+/**
+ * Every node with a path to `id`, including `id`: a walk back along incoming links,
+ * confluence links included. A link is on some such path exactly when its target is
+ * in the set.
+ */
+export function ancestorsOf(id: string, links: Array<{ source: any; target: any }>): Set<string> {
+  const incoming = new Map<string, string[]>();
+  for (const l of links) {
+    const t = endId(l.target);
+    if (!incoming.has(t)) incoming.set(t, []);
+    incoming.get(t)!.push(endId(l.source));
+  }
+  const seen = new Set([id]);
+  const queue = [id];
+  while (queue.length) {
+    for (const s of incoming.get(queue.pop()!) ?? []) {
+      if (!seen.has(s)) {
+        seen.add(s);
+        queue.push(s);
+      }
+    }
+  }
+  return seen;
+}

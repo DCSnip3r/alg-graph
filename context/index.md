@@ -6,7 +6,7 @@ authority: prescriptive
 
 Vue 3 + Vite app for exploring 3x3 algorithms as a graph. Each node is a cube state reached from Solved, each edge appends an algorithm. Built on [cubing.js](https://js.cubing.net/cubing/) (alg parsing, `twisty-player`, kpuzzle state comparison) and [Vue Flow](https://vueflow.dev/) (2D canvas). Deployed to GitHub Pages from `main` ([deploy.yml](../.github/workflows/deploy.yml), base path `/alg-graph/`).
 
-Run: `pnpm dev`, `pnpm test` (Vitest, composables only). `node scripts/verify-alg.mjs` checks alg rewrites by cube state.
+Run: `pnpm dev`, `pnpm test` (Vitest: composables, plus `ancestorsOf` in graphConverter). `node scripts/verify-alg.mjs` checks alg rewrites by cube state.
 
 ## Vocabulary
 
