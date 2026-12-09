@@ -84,12 +84,16 @@ const goBack = () => {
 };
 
 // Save the current node positions onto the graph; the next 3D or XR load starts from them.
+// Orbiting moves the camera, not the nodes, so the positions are turned by the inverse
+// of the camera's rotation: the side you were looking at faces the default view (and
+// the user in XR) next time.
 const layoutSaved = ref(false);
 let layoutSavedTimer: ReturnType<typeof setTimeout> | null = null;
 const saveLayout = () => {
   const nodes = graphRef.value?.graphContext?.graphData().nodes;
-  if (!nodes) return;
-  graphDataStore.saveLayout(layoutPositions(nodes));
+  const camera = graphRef.value?.camera?.();
+  if (!nodes || !camera) return;
+  graphDataStore.saveLayout(layoutPositions(nodes, camera.quaternion.clone().invert()));
   layoutSaved.value = true;
   if (layoutSavedTimer) clearTimeout(layoutSavedTimer);
   layoutSavedTimer = setTimeout(() => (layoutSaved.value = false), 2000);

@@ -204,10 +204,13 @@ function resetCubeOrientation() {
 }
 
 // Save the current node positions onto the graph; the next 3D or XR load starts from them.
+// Grabbing turns the anchor, not the node positions, so the anchor's rotation is applied
+// to the saved positions: the layout comes back facing the user as it was when saved
+// (placeGraph recentres it). The live graph is left as it is.
 let layoutSavedTimer: ReturnType<typeof setTimeout> | null = null;
 function saveLayout() {
-  if (!graph) return;
-  graphDataStore.saveLayout(layoutPositions(graph.graphData().nodes));
+  if (!graph || !anchor) return;
+  graphDataStore.saveLayout(layoutPositions(graph.graphData().nodes, anchor.quaternion));
   const button = buttons.find((b) => b.userData.action === saveLayout);
   if (!button) return;
   drawButton(button, SAVE_LAYOUT_DONE);

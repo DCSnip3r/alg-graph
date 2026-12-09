@@ -1,4 +1,5 @@
 import type { Node, Edge } from '@vue-flow/core';
+import { Quaternion, Vector3 } from 'three';
 import { useAlgPresetsStore } from '../stores/algPresetsStore';
 
 export interface ForceGraphNode {
@@ -72,16 +73,23 @@ export function convertToForceGraphData(
 }
 
 /**
- * Reads the current layout positions off force-graph nodes, for saving.
+ * Reads the current layout positions off force-graph nodes, for saving. `turn` rotates
+ * them about the origin first, so the saved layout faces the default view (looking down
+ * -z, y up) the way it faced the user when saved. Loading recentres the graph, so only
+ * the rotation matters.
  */
 export function layoutPositions(
-  nodes: Array<{ id: string; x?: number; y?: number; z?: number }>
+  nodes: Array<{ id: string; x?: number; y?: number; z?: number }>,
+  turn?: Quaternion
 ): Map<string, { x: number; y: number; z: number }> {
   const positions = new Map<string, { x: number; y: number; z: number }>();
+  const p = new Vector3();
+  const round = (v: number) => Math.round(v * 100) / 100;
   for (const n of nodes) {
     if (n.x === undefined || n.y === undefined || n.z === undefined) continue;
-    const round = (v: number) => Math.round(v * 100) / 100;
-    positions.set(n.id, { x: round(n.x), y: round(n.y), z: round(n.z) });
+    p.set(n.x, n.y, n.z);
+    if (turn) p.applyQuaternion(turn);
+    positions.set(n.id, { x: round(p.x), y: round(p.y), z: round(p.z) });
   }
   return positions;
 }
