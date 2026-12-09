@@ -1,6 +1,6 @@
 ---
 authority: descriptive
-last-verified: 2026-12-07
+last-verified: 2026-12-08
 ---
 
 # 3D view
@@ -11,7 +11,7 @@ last-verified: 2026-12-07
 
 - [graphConverter.ts](../src/utils/graphConverter.ts): Vue Flow nodes/edges → `{ nodes, links }` for the force graph.
 - [twisty3DNodeFactory.ts](../src/utils/twisty3DNodeFactory.ts): makes one hidden `TwistyPlayer` per alg, pulls its three.js object via `experimentalCurrentThreeJSPuzzleObject()`, and caches it. `nodeThreeObject` must be synchronous, so everything is preloaded before the graph mounts.
-- [ForceGraph3D.vue](../src/components/ForceGraph3D.vue): renders `VueForceGraph3D`, billboards every cube toward the camera each frame, Shift+drag applies a shared extra rotation (stored in display settings).
+- [ForceGraph3D.vue](../src/components/ForceGraph3D.vue): renders `VueForceGraph3D`, billboards every cube toward the camera each frame, Shift+drag applies a shared extra rotation (stored in display settings). Links, arrows and collapsed-node spheres are drawn at opacity 1 (three-forcegraph defaults to 0.2 for links and 0.75 for nodes). Arrows are 7 long, so their cone radius (a quarter of the length, 1.75) is wider than the line radius of 1, as in `/vr`.
 
 ## XR route (`/vr`)
 
@@ -24,4 +24,6 @@ last-verified: 2026-12-07
 - **Links.** Opacity 1 (three-forcegraph defaults to 0.2). Its arrow cone radius is a quarter of the arrow length, so the arrow is 7 units long against a line radius of 1. Cube nodes get a `nodeVal` that puts arrowheads just outside the cube face.
 - **Labels.** Hovering a cube or edge shows a canvas sprite with the alg (node name or edge algorithm). In XR the ray comes from controller or hand target rays (`tracked-pointer`, `transient-pointer`, `screen`); with no pointer connected it uses gaze from the headset. On desktop it follows the mouse.
 - **Manipulation.** Select (trigger or pinch) on a cube drags it: the node is pinned to the ray at its grab distance with the simulation at alpha target 0.3, then released, as in 3d-force-graph. Select anywhere else grabs the graph: it moves with the hand and turns about its centre with the hand's twist. Selects are handled on the next frame, since transient pointers have no pose before the pinch. Desktop preview: mouse-drag a cube; drag elsewhere orbits.
+- **Collapsed nodes** are opaque spheres built in `nodeThreeObject` (colour of the one incoming link, else white). three-forcegraph's own spheres are always transparent, which read poorly over passthrough.
+- **Reset cube orientation.** While presenting, a plane button sits below and in front of the start position, tilted toward the user. Selecting it sets every cube's world rotation back to identity (its load orientation), undoing the turn the graph grab gave them. DOM buttons don't show in an immersive session, so it is in-scene and picked by ray before the graph.
 - Cubes are not billboarded; they stay fixed in space. Everything per-frame runs in `renderer.setAnimationLoop`, because `window.requestAnimationFrame` does not fire during a WebXR session. In dev builds `window.__xrView` exposes `{ graph, renderer, camera }` for headless checks.

@@ -42,15 +42,20 @@ import {
   Color,
   DirectionalLight,
   Group,
+  DoubleSide,
   Line,
   LineBasicMaterial,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
   Object3D,
   PerspectiveCamera,
+  PlaneGeometry,
   Quaternion,
   Raycaster,
   Scene,
+  SphereGeometry,
   Sprite,
   SpriteMaterial,
   Vector2,
@@ -85,6 +90,13 @@ const ARROW_LENGTH = 7; // cone radius 1.75 vs line radius 1
 const NODE_REL_SIZE = 4;
 const CUBE_ARROW_RADIUS = 1.5 * CUBE_SCALE * 1.15;
 const CUBE_VAL = (CUBE_ARROW_RADIUS / NODE_REL_SIZE) ** 3;
+const SPHERE_COLOR = '#ffffff';
+
+// In-world button that turns every cube back to its load orientation. DOM buttons are
+// hidden during an immersive session, so it is a plane in the scene, picked by ray.
+// It sits below the line of sight between the user and the graph, tilted to face them.
+const RESET_BUTTON_HEIGHT_M = 0.05;
+const RESET_BUTTON_POS = new Vector3(0, -0.4, -0.45);
 
 // While dragging a node the simulation keeps running at this alpha, as in 3d-force-graph.
 const DRAG_ALPHA_TARGET = 0.3;
@@ -113,6 +125,7 @@ let graph: any = null;
 let anchor: Group | null = null;
 let settled = false;
 let label: Sprite | null = null;
+let resetButton: Mesh | null = null;
 let labelText = '';
 let xrSession: XRSession | null = null;
 const controllers: Group[] = [];
@@ -139,23 +152,85 @@ const goBack = () => {
   router.push('/');
 };
 
+// Collapsed nodes are spheres in the colour of their one incoming link, else white.
+// three-forcegraph's own spheres are always transparent (0.75 opacity), which reads
+// poorly over passthrough, so these are built here, opaque, like the links.
+const sphereMaterials = new Map<string, MeshLambertMaterial>();
+const sphereGeometries = new Map<number, SphereGeometry>();
+
+function sphereFor(node: any, links: any[]): Mesh {
+  const incoming = links.filter((l: any) => l.target === node.id || l.target?.id === node.id);
+  const color = (incoming.length === 1 && incoming[0].color) || SPHERE_COLOR;
+  let material = sphereMaterials.get(color);
+  if (!material) {
+    material = new MeshLambertMaterial({ color: new Color(color) });
+    sphereMaterials.set(color, material);
+  }
+  const val = node.val || 1;
+  let geometry = sphereGeometries.get(val);
+  if (!geometry) {
+    geometry = new SphereGeometry(Math.cbrt(val) * NODE_REL_SIZE, 16, 16);
+    sphereGeometries.set(val, geometry);
+  }
+  return new Mesh(geometry, material);
+}
+
 // Merged cube geometry from the preloaded cache (one draw call per cube).
-// Collapsed nodes return null and render as default spheres.
-const nodeThreeObject = (node: any) => {
-  if (node.collapsed) return null;
+const nodeThreeObject = (links: any[]) => (node: any) => {
+  if (node.collapsed) return sphereFor(node, links);
   const geometry = bakedCubes.get(node.alg || 'empty');
-  if (!geometry) return null;
+  if (!geometry) return sphereFor(node, links);
   const mesh = new Mesh(geometry, bakedCubeMaterial);
   mesh.scale.setScalar(CUBE_SCALE);
+  mesh.userData.isCube = true;
   return mesh;
 };
 
-const nodeColor = (links: any[]) => (node: any) => {
-  if (!node.collapsed) return undefined;
-  const incoming = links.filter((l: any) => l.target === node.id || l.target?.id === node.id);
-  if (incoming.length === 1) return incoming[0].color || 'rgba(255, 255, 255, 0.6)';
-  return 'rgba(255, 255, 255, 0.6)';
-};
+// Turning the graph turns its cubes with it. This sets each cube's world orientation
+// back to what it was at load (identity), whatever the graph's current rotation.
+const parentQuat = new Quaternion();
+function resetCubeOrientation() {
+  if (!graph) return;
+  (graph as Object3D).updateMatrixWorld(true);
+  (graph as Object3D).traverse((obj) => {
+    if (!obj.userData.isCube || !obj.parent) return;
+    obj.parent.getWorldQuaternion(parentQuat);
+    obj.quaternion.copy(parentQuat.invert());
+  });
+}
+
+function makeResetButton(): Mesh {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d')!;
+  const text = '⟲ Reset cube orientation';
+  const font = '600 48px system-ui, sans-serif';
+  ctx.font = font;
+  const pad = 28;
+  canvas.width = Math.ceil(ctx.measureText(text).width) + pad * 2;
+  canvas.height = 48 + pad * 2;
+  ctx.font = font;
+  ctx.fillStyle = 'rgba(30, 30, 30, 0.85)';
+  ctx.beginPath();
+  ctx.roundRect(0, 0, canvas.width, canvas.height, 24);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, pad, canvas.height / 2);
+  const width = (RESET_BUTTON_HEIGHT_M * canvas.width) / canvas.height;
+  const button = new Mesh(
+    new PlaneGeometry(width, RESET_BUTTON_HEIGHT_M),
+    new MeshBasicMaterial({ map: new CanvasTexture(canvas), transparent: true, side: DoubleSide, depthTest: false }),
+  );
+  button.position.copy(RESET_BUTTON_POS);
+  button.rotation.x = -Math.atan2(-RESET_BUTTON_POS.y, -RESET_BUTTON_POS.z);
+  button.renderOrder = 998;
+  button.visible = false; // shown only while presenting
+  return button;
+}
+
+function hitsResetButton(): boolean {
+  return !!resetButton?.visible && raycaster.intersectObject(resetButton, false).length > 0;
+}
 
 // cubing.js applies an alg (and the x2 setup) to the puzzle pieces when its hidden
 // player renders, not when the object is created; baking too early captures a solved,
@@ -368,6 +443,10 @@ function handlePendingSelect() {
   if (!controller) return;
   pendingSelect = null;
   aimRay(controller);
+  if (hitsResetButton()) {
+    resetCubeOrientation();
+    return;
+  }
   const hit = pick();
   if (hit?.type === 'node') startDrag(controller, hit);
   else startGrab(controller);
@@ -510,8 +589,7 @@ function buildScene(container: HTMLElement) {
     .graphData(data)
     .nodeRelSize(NODE_REL_SIZE)
     .nodeVal((node: any) => (node.collapsed ? node.val : CUBE_VAL))
-    .nodeThreeObject(nodeThreeObject)
-    .nodeColor(nodeColor(data.links))
+    .nodeThreeObject(nodeThreeObject(data.links))
     .linkColor((link: any) => link.color || '#999999')
     .linkOpacity(1)
     .linkWidth(LINK_WIDTH)
@@ -531,6 +609,8 @@ function buildScene(container: HTMLElement) {
 
   label = makeLabel();
   scene.add(label);
+  resetButton = makeResetButton();
+  scene.add(resetButton);
   addControllers();
 
   // setAnimationLoop keeps running inside a WebXR session, where
@@ -542,6 +622,7 @@ function buildScene(container: HTMLElement) {
     graph.tickFrame();
     if (!settled) placeGraph();
     if (!renderer!.xr.isPresenting) controls?.update();
+    if (resetButton) resetButton.visible = renderer!.xr.isPresenting;
     updateHover();
     renderer!.render(scene!, camera!);
   });
@@ -590,6 +671,17 @@ onBeforeUnmount(() => {
   graph = null;
   anchor = null;
   label = null;
+  if (resetButton) {
+    const material = resetButton.material as MeshBasicMaterial;
+    material.map?.dispose();
+    material.dispose();
+    resetButton.geometry.dispose();
+  }
+  resetButton = null;
+  sphereMaterials.forEach((m) => m.dispose());
+  sphereMaterials.clear();
+  sphereGeometries.forEach((g) => g.dispose());
+  sphereGeometries.clear();
   drag = null;
   grab = null;
   controllers.length = 0;

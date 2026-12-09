@@ -29,10 +29,12 @@
       :node-label="(node: any) => node.name"
       :node-three-object="nodeThreeObject"
       :node-color="nodeColor"
+      :node-opacity="1"
       :link-label="(link: any) => link.label || ''"
       :link-color="(link: any) => link.color || '#999999'"
       :link-width="2"
-      :link-directional-arrow-length="3.5"
+      :link-opacity="1"
+      :link-directional-arrow-length="7"
       :link-directional-arrow-rel-pos="1"
       :renderer-config="{ logarithmicDepthBuffer: true, antialias: true }"
     />
@@ -100,11 +102,11 @@ const nodeColor = (node: any) => {
     
     // If there's exactly one incoming link, use its color
     if (incomingLinks.length === 1) {
-      return incomingLinks[0].color || 'rgba(255, 255, 255, 0.6)';
+      return incomingLinks[0].color || '#ffffff';
     }
     
-    // Otherwise, use white with opacity
-    return 'rgba(255, 255, 255, 0.6)';
+    // Otherwise, use white
+    return '#ffffff';
   }
   
   // For non-collapsed nodes (3D cubes), return undefined to use default
