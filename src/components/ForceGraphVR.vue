@@ -68,6 +68,7 @@ import type { XRHandSpace } from 'three';
 import ThreeForceGraph from 'three-forcegraph';
 import { useGraphDataStore } from '../stores/graphDataStore';
 import { ancestorsOf, convertToForceGraphData, endId, layoutPositions } from '../utils/graphConverter';
+import { applyLayoutForces } from '../utils/forceLayout';
 import {
   preloadTwisty3DNodes,
   getTwisty3DNode,
@@ -1000,6 +1001,7 @@ function buildScene(container: HTMLElement) {
       const radius = placeGraph();
       console.info(`XR view: graph is ${((radius ?? 0) * 2).toFixed(2)} m across, cubes ${CUBE_EDGE_M * 1000} mm.`);
     });
+  applyLayoutForces(graph);
   graph.scale.setScalar(GRAPH_SCALE);
 
   anchor = new Group();

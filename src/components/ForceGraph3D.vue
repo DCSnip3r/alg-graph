@@ -46,11 +46,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { useGraphDataStore } from '../stores/graphDataStore';
 import { useDisplaySettingsStore } from '../stores/displaySettingsStore';
 import { convertToForceGraphData, layoutPositions } from '../utils/graphConverter';
+import { applyLayoutForces } from '../utils/forceLayout';
 import { preloadTwisty3DNodes, getTwisty3DNode, clearTwisty3DCache, getAllPuzzleObjects } from '../utils/twisty3DNodeFactory';
 import { VueForceGraph3D } from 'vue-force-graph';
 import { Euler, Quaternion } from 'three';
@@ -227,6 +228,15 @@ onMounted(async () => {
   }
   
   isLoading.value = false;
+
+  // The graph mounts once loading ends. Set the shared layout forces, then restart the
+  // simulation so they take effect.
+  await nextTick();
+  const forceGraph = graphRef.value?.graphContext;
+  if (forceGraph) {
+    applyLayoutForces(forceGraph);
+    forceGraph.d3ReheatSimulation();
+  }
   
   // Set up animation loop for continuous rotation updates (always active for billboard effect)
   const animationLoop = () => {
