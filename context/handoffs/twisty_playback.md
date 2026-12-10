@@ -4,7 +4,7 @@ authority: prescriptive
 
 # Handoff: alg playback on a cube
 
-**Status (2026-12-09):** first version built with the fallback trigger (a "▶ Play alg" button in the in-world panel) and timestamp-driven playback. The first try made a player on demand, which never loads during XR; it now plays the player kept from preload. What was learned is in [view_3d.md](../view_3d.md) under "Alg playback". Still to do: try it on the headset, choose the trigger, and decide on `/3d` playback.
+**Status (2026-12-09):** built with timestamp-driven playback. Trigger, as the user chose after the first try: poking a cube plays it, and a "▶ Play again" button appears under the cube for a few seconds. The fallback, if play-on-poke is a bad idea, is to play only from that button. The first try made a player on demand, which never loads during XR; it now plays the player kept from preload. What was learned is in [view_3d.md](../view_3d.md) under "Alg playback". Still to do: try it on the headset, settle the trigger, and decide on `/3d` playback.
 
 ## Goal
 

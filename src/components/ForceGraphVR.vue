@@ -10,15 +10,12 @@
       <button v-if="vrSupported" class="xr-button" :disabled="isLoading" @click="enterXR('immersive-vr')">
         Enter VR
       </button>
-      <button class="xr-button" :disabled="isLoading" @click="playSelected">
-        ▶ Play selected alg
-      </button>
       <div class="hint-text">
         <template v-if="!arSupported && !vrSupported">
-          This browser has no immersive WebXR support. Drag a cube to move it; drag elsewhere to orbit. Click a cube to highlight every path to it; click it again or click empty space to clear. "Play selected alg" plays the selected cube's alg on it.
+          This browser has no immersive WebXR support. Drag a cube to move it; drag elsewhere to orbit. Click a cube to highlight every path to it; click it again or click empty space to clear. Selecting a cube also plays its alg on it; "▶ Play again" under it replays.
         </template>
         <template v-else>
-          Point at a cube or an edge (or look straight at it) to see its alg. Pinch or trigger on a cube to drag it; anywhere else to grab, move and turn the whole graph. Poke a cube with your fingertip to highlight every path to it from Solved; poke it again to clear. With a cube poked, "▶ Play alg" in the panel below plays its alg on it. Exiting AR/VR returns to the editor.
+          Point at a cube or an edge (or look straight at it) to see its alg. Pinch or trigger on a cube to drag it; anywhere else to grab, move and turn the whole graph. Poke a cube with your fingertip to highlight every path to it from Solved; poke it again to clear. Poking a cube also plays its alg on it; poke "▶ Play again" under it to replay. Exiting AR/VR returns to the editor.
         </template>
       </div>
     </div>
@@ -104,7 +101,7 @@ const CUBE_ARROW_RADIUS = 1.5 * CUBE_SCALE * 1.15;
 const CUBE_VAL = (CUBE_ARROW_RADIUS / NODE_REL_SIZE) ** 3;
 const SPHERE_COLOR = '#ffffff';
 
-// In-world action buttons: play alg, reset cube orientation, save layout, exit. DOM buttons are hidden
+// In-world action buttons: reset cube orientation, save layout, exit. DOM buttons are hidden
 // during an immersive session, so these are planes in the scene, picked by ray. They
 // sit in a row below the line of sight between the user and the graph, tilted to face them.
 const BUTTON_HEIGHT_M = 0.05;
@@ -112,15 +109,22 @@ const BUTTON_GAP_M = 0.015;
 const BUTTON_BAR_POS = new Vector3(0, -0.4, -0.45);
 const SAVE_LAYOUT_LABEL = '💾 Save layout';
 const SAVE_LAYOUT_DONE = '✓ Layout saved';
-const PLAY_LABEL = '▶ Play alg';
-const PLAY_NEEDS_SELECTION = 'Poke a cube first';
 
-// Alg playback: the selected cube's alg plays once, case → solved, at cubing's default
-// tempo, holds solved this long, then the cube goes back to its baked case.
+// Alg playback: selecting a cube plays its alg once on it, case → solved, at cubing's
+// default tempo, holds solved this long, then the cube goes back to its baked case.
 const PLAY_HOLD_MS = 1500;
-// How long to wait for a new playback cube to show the case before swapping it in anyway.
+// How long to wait for the playback cube to show the case before swapping it in anyway.
 const PLAY_READY_MAX_MS = 2000;
 const PLAY_READY_POLL_MS = 30;
+// A "Play again" button hangs under the selected cube, facing the user, while it plays
+// and for a while after. Its centre is this far below the cube's, clear of the cube's
+// poke radius (~3.2 cm). It is a bar button scaled down. Poke it or select it by ray.
+const REPLAY_LABEL = '▶ Play again';
+const REPLAY_SCALE = 0.6;
+const REPLAY_OFFSET_M = 0.055;
+const REPLAY_SHOW_MS = 6000;
+// A fingertip within this distance of the button's plane (and inside its outline) presses it.
+const BUTTON_POKE_DEPTH_M = 0.015;
 
 // Selecting a node (poke it with an index fingertip, or click it in the desktop preview)
 // highlights every path into it from Solved, confluence edges included, and dims the rest.
@@ -185,6 +189,12 @@ let leaving = false;
 let playback: { mesh: Mesh; cube: PlaybackCube; startAt: number; lastTimestamp: number } | null = null;
 let playToken = 0; // bumped to cancel a playback that is still loading
 const hiddenMaterial = new MeshBasicMaterial({ visible: false });
+// The "Play again" button, the node it replays (null hides it), and when it hides.
+let replayButton: Mesh | null = null;
+let replayNode: any = null;
+let replayHideAt = 0;
+// Per hand: whether the index fingertip is inside the replay button, so a press fires once.
+const buttonPokes = [false, false];
 
 // Interaction state. A select (trigger, pinch) on a node drags it; anywhere else it
 // grabs the whole graph, which then follows the hand's movement and twist.
@@ -282,30 +292,32 @@ function applyHighlight() {
   }
 }
 
-// Selecting the selected node again clears the highlight.
+// Selecting the selected node again clears the highlight. Selecting a cube plays its alg;
+// clearing stops any playback.
 function toggleSelect(id: string) {
   selectedId = selectedId === id ? null : id;
   applyHighlight();
+  endReplay();
+  if (selectedId) playNode(graph?.graphData().nodes.find((n: any) => n.id === selectedId));
 }
 
 // --- Alg playback -------------------------------------------------------------------
 
 // A baked cube is one merged mesh and can't animate. Playing swaps in a live cubing.js
 // cube under the node's mesh (same place, CUBE_SCALE and orientation) and hides the
-// mesh's own geometry; updatePlayback drives it from the XR frame loop.
-let playButtonTimer: ReturnType<typeof setTimeout> | null = null;
-async function playSelected() {
-  const node = selectedId && graph?.graphData().nodes.find((n: any) => n.id === selectedId);
+// mesh's own geometry; updatePlayback drives it from the XR frame loop. Spheres and the
+// start node (no alg) don't play.
+async function playNode(node: any) {
   const mesh = node?.__threeObj as Mesh | undefined;
-  if (!node?.alg || !mesh?.userData.isCube) {
-    flashPlayButton();
-    return;
-  }
+  if (!node?.alg || !mesh?.userData.isCube) return;
   stopPlayback();
+  replayNode = node;
+  replayHideAt = Infinity; // shown while loading and playing
   const token = ++playToken;
   const cube = await getPlaybackCube(node.alg);
   if (!cube) {
     console.warn('No cached player to play', node.alg);
+    replayHideAt = performance.now() + REPLAY_SHOW_MS;
     return;
   }
   if (token !== playToken || !graph) return;
@@ -323,8 +335,8 @@ async function playSelected() {
 
 // The pieces reach a requested timestamp a timer tick or so after it is set (reset()
 // after an earlier playback, for one). Wait until the live cube, baked the same way,
-// matches the node's baked cube, so the swap doesn't flash a solved cube. Polls on setTimeout: requestAnimationFrame doesn't
-// fire during an XR session.
+// matches the node's baked cube, so the swap doesn't flash a solved cube. Polls on
+// setTimeout: requestAnimationFrame doesn't fire during an XR session.
 async function waitForCase(cube: PlaybackCube, target: BufferGeometry | undefined, live: () => boolean) {
   const want = target?.attributes.position.array;
   const until = performance.now() + PLAY_READY_MAX_MS;
@@ -351,8 +363,11 @@ function updatePlayback() {
   if (elapsed >= cube.duration + PLAY_HOLD_MS) stopPlayback();
 }
 
+// Ends the playback (or cancels one still loading). The replay button stays up for
+// REPLAY_SHOW_MS more.
 function stopPlayback() {
   playToken++;
+  replayHideAt = performance.now() + REPLAY_SHOW_MS;
   if (!playback) return;
   const { mesh, cube } = playback;
   playback = null;
@@ -362,13 +377,45 @@ function stopPlayback() {
   applyHighlight();
 }
 
-// With nothing playable selected, the button says so for a moment.
-function flashPlayButton() {
-  const button = buttons.find((b) => b.userData.action === playSelected);
-  if (!button) return;
-  drawButton(button, PLAY_NEEDS_SELECTION);
-  if (playButtonTimer) clearTimeout(playButtonTimer);
-  playButtonTimer = setTimeout(() => drawButton(button, PLAY_LABEL), 1500);
+// Stops playback and hides the replay button: the selection changed.
+function endReplay() {
+  stopPlayback();
+  replayNode = null;
+}
+
+function replay() {
+  if (replayNode) playNode(replayNode);
+}
+
+const replayPos = new Vector3();
+const viewerPos = new Vector3();
+
+// Keeps the replay button under its cube (which the layout, drags and grabs move),
+// facing the viewer, and hides it when its time is up.
+function updateReplayButton() {
+  if (!replayButton || !renderer || !camera) return;
+  const obj = replayNode?.__threeObj as Object3D | undefined;
+  replayButton.visible = !!obj && performance.now() < replayHideAt;
+  if (!replayButton.visible) return;
+  obj!.getWorldPosition(replayPos);
+  replayButton.position.copy(replayPos).add(new Vector3(0, -REPLAY_OFFSET_M, 0));
+  (renderer.xr.isPresenting ? renderer.xr.getCamera() : camera).getWorldPosition(viewerPos);
+  replayButton.lookAt(viewerPos);
+  replayButton.updateMatrixWorld();
+}
+
+const tipLocal = new Vector3();
+
+// Whether a fingertip is pressing the replay button: inside its outline and within
+// BUTTON_POKE_DEPTH_M of its plane.
+function tipInReplayButton(tip: Vector3): boolean {
+  if (!replayButton?.visible) return false;
+  replayButton.worldToLocal(tipLocal.copy(tip));
+  return (
+    Math.abs(tipLocal.x) < replayButton.userData.width / 2 &&
+    Math.abs(tipLocal.y) < BUTTON_HEIGHT_M / 2 &&
+    Math.abs(tipLocal.z) < BUTTON_POKE_DEPTH_M / REPLAY_SCALE
+  );
 }
 
 // --- Poke ---------------------------------------------------------------------------
@@ -407,9 +454,19 @@ function updatePoke() {
     const tip = hand.joints['index-finger-tip'];
     if (!tip?.visible || hand.inputState.pinching || drag || grab) {
       pokedIds[i] = null;
+      buttonPokes[i] = false;
       return;
     }
     tip.getWorldPosition(tipPos);
+    // The replay button sits under the cube, so check it first; while the tip is in
+    // it, it isn't poking a node.
+    const inButton = tipInReplayButton(tipPos);
+    if (inButton && !buttonPokes[i]) replay();
+    buttonPokes[i] = inButton;
+    if (inButton) {
+      pokedIds[i] = null;
+      return;
+    }
     const id = pokedNode(tipPos)?.id ?? null;
     if (id && id !== pokedIds[i]) {
       lastPokes[i] = { at: performance.now(), previous: selectedId };
@@ -426,6 +483,8 @@ function undoRecentPoke(i: number) {
   if (!poke || performance.now() - poke.at > POKE_UNDO_MS) return;
   selectedId = poke.previous;
   applyHighlight();
+  endReplay(); // the poke's playback goes with it; the previous selection doesn't replay
+
 }
 
 // Turning the graph turns its cubes with it. This sets each cube's world orientation
@@ -508,8 +567,6 @@ function drawButton(button: Mesh, text: string) {
 // the user's start position.
 function makeButtonBar(): Group {
   buttons.push(
-    // Plays the selected (poked) cube's alg on it.
-    makeButton([PLAY_LABEL, PLAY_NEEDS_SELECTION], playSelected),
     makeButton(['⟲ Reset cube orientation'], resetCubeOrientation),
     makeButton([SAVE_LAYOUT_LABEL, SAVE_LAYOUT_DONE], saveLayout),
     // Ending the session routes back to the 2D editor (see enterXR).
@@ -531,9 +588,19 @@ function makeButtonBar(): Group {
 
 // The button the current ray hits, if the bar is showing.
 function hitButton(): Mesh | null {
+  if (replayButton?.visible && raycaster.intersectObject(replayButton, false).length) return replayButton;
   if (!buttonBar?.visible) return null;
   const hit = raycaster.intersectObjects(buttons, false)[0];
   return (hit?.object as Mesh) ?? null;
+}
+
+// The "Play again" button: a bar button, scaled down, kept out of the bar. Placed and
+// shown each frame by updateReplayButton.
+function makeReplayButton(): Mesh {
+  const button = makeButton([REPLAY_LABEL], replay);
+  button.scale.setScalar(REPLAY_SCALE);
+  button.visible = false;
+  return button;
 }
 
 // cubing.js applies an alg (and the x2 setup) to the puzzle pieces when its hidden
@@ -869,6 +936,13 @@ function onPointerDown(e: PointerEvent) {
   if (renderer?.xr.isPresenting || e.button !== 0) return;
   setPointer(e);
   aimRay('mouse');
+  const button = hitButton();
+  if (button) {
+    pointerDownAt = null;
+    button.userData.action();
+    e.stopPropagation();
+    return;
+  }
   const hit = pick();
   pointerDownAt = { x: e.clientX, y: e.clientY, nodeId: hit?.type === 'node' ? hit.data.id : null };
   if (hit?.type === 'node') {
@@ -889,6 +963,7 @@ function onPointerUp(e: PointerEvent) {
   else if (selectedId) {
     selectedId = null;
     applyHighlight();
+    endReplay();
   }
 }
 
@@ -936,6 +1011,8 @@ function buildScene(container: HTMLElement) {
   scene.add(label);
   buttonBar = makeButtonBar();
   scene.add(buttonBar);
+  replayButton = makeReplayButton();
+  scene.add(replayButton);
   addControllers();
 
   // setAnimationLoop keeps running inside a WebXR session, where
@@ -944,6 +1021,7 @@ function buildScene(container: HTMLElement) {
     handlePendingSelect();
     updateDrag();
     updateGrab();
+    updateReplayButton();
     updatePoke();
     updatePlayback();
     graph.tickFrame();
@@ -985,7 +1063,6 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   leaving = true;
   stopPlayback();
-  if (playButtonTimer) clearTimeout(playButtonTimer);
   window.removeEventListener('resize', onResize);
   window.removeEventListener('pointerup', onPointerUp);
   renderer?.domElement.removeEventListener('pointermove', setPointer);
@@ -1001,7 +1078,7 @@ onBeforeUnmount(() => {
   anchor = null;
   label = null;
   if (layoutSavedTimer) clearTimeout(layoutSavedTimer);
-  for (const b of buttons) {
+  for (const b of replayButton ? [...buttons, replayButton] : buttons) {
     const material = b.material as MeshBasicMaterial;
     material.map?.dispose();
     material.dispose();
@@ -1009,6 +1086,9 @@ onBeforeUnmount(() => {
   }
   buttons.length = 0;
   buttonBar = null;
+  replayButton = null;
+  replayNode = null;
+  buttonPokes.fill(false);
   sphereMaterials.forEach((m) => m.dispose());
   sphereMaterials.clear();
   sphereGeometries.forEach((g) => g.dispose());
