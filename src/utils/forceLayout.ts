@@ -1,3 +1,6 @@
+import { Group } from 'three';
+import type { BackwardEdgeMode } from '../stores/displaySettingsStore';
+
 // Layout forces shared by /3d and /vr, which share layout units (saved layouts move
 // between them). d3's defaults (link distance 30, charge -30, no collision) left cubes
 // almost touching: a /vr cube is 27 units across, a /3d cube 15. A leaf has one link
@@ -67,4 +70,25 @@ export function applyLayoutForces(graph: any) {
   graph.d3Force('link')?.distance(LINK_DISTANCE);
   graph.d3Force('charge')?.strength(CHARGE_STRENGTH);
   graph.d3Force('collide', collideForce(MIN_SEPARATION));
+}
+
+// --- Backward links ----------------------------------------------------------------
+// Links marked `backward` (child → parent, see markBackwardLinks) lie on top of the edge they
+// reverse. 'hide' drops them, line and arrowhead. 'arrow' keeps the arrowhead (drawn
+// separately by three-forcegraph) and replaces the line with an empty Group: nothing is
+// drawn and nothing can be picked, so hovering the tree edge underneath still finds it.
+// They still pull in the layout either way.
+
+export const BACKWARD_EDGE_LABELS: Record<BackwardEdgeMode, string> = {
+  show: 'Show',
+  arrow: 'Arrowhead only',
+  hide: 'Hide',
+};
+
+export function backwardLinkStyle(mode: BackwardEdgeMode) {
+  return {
+    linkVisibility: (link: any) => mode !== 'hide' || !link.backward,
+    // A falsy result keeps three-forcegraph's own line.
+    linkThreeObject: (link: any) => (mode === 'arrow' && link.backward ? new Group() : undefined),
+  };
 }

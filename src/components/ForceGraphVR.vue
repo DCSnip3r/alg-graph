@@ -10,6 +10,12 @@
       <button v-if="vrSupported" class="xr-button" :disabled="isLoading" @click="enterXR('immersive-vr')">
         Enter VR
       </button>
+      <label class="control-select" title="Edges from a node back to its parent, e.g. a confluence edge from a node that undoes its parent's alg">
+        Backward edges
+        <select v-model="displaySettings.backwardEdges">
+          <option v-for="(text, mode) in BACKWARD_EDGE_LABELS" :key="mode" :value="mode">{{ text }}</option>
+        </select>
+      </label>
       <div class="hint-text">
         <template v-if="!arSupported && !vrSupported">
           This browser has no immersive WebXR support. Drag a cube to move it; drag elsewhere to orbit. Click a cube to highlight every path to it; click it again or click empty space to clear. Selecting a cube shows "▶ Play alg" under it, which plays its alg on it.
@@ -33,7 +39,7 @@
 // Plain three.js + WebXR. A-Frame was dropped because it rejects objects made by a
 // different three.js copy (`instanceof` check in setObject3D), and three-forcegraph
 // and cubing.js both bring their own copies. three's renderer accepts them, as /3d shows.
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   AmbientLight,
@@ -67,8 +73,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { XRHandSpace } from 'three';
 import ThreeForceGraph from 'three-forcegraph';
 import { useGraphDataStore } from '../stores/graphDataStore';
+import { useDisplaySettingsStore } from '../stores/displaySettingsStore';
 import { ancestorsOf, convertToForceGraphData, endId, layoutPositions } from '../utils/graphConverter';
-import { applyLayoutForces } from '../utils/forceLayout';
+import { applyLayoutForces, backwardLinkStyle, BACKWARD_EDGE_LABELS } from '../utils/forceLayout';
 import {
   preloadTwisty3DNodes,
   getTwisty3DNode,
@@ -153,6 +160,7 @@ interface Hit {
 
 const router = useRouter();
 const graphDataStore = useGraphDataStore();
+const displaySettings = useDisplaySettingsStore();
 const containerRef = ref<HTMLElement | null>(null);
 const isLoading = ref(true);
 const arSupported = ref(false);
@@ -247,6 +255,15 @@ const nodeThreeObject = (links: any[]) => (node: any) => {
   return mesh;
 };
 
+// Links from a node back to its parent: shown, arrowhead only, or hidden (set in the DOM
+// panel before entering XR).
+function applyBackwardStyle() {
+  if (!graph) return;
+  const { linkVisibility, linkThreeObject } = backwardLinkStyle(displaySettings.backwardEdges);
+  graph.linkVisibility(linkVisibility).linkThreeObject(linkThreeObject);
+}
+watch(() => displaySettings.backwardEdges, applyBackwardStyle);
+
 // --- Path highlight ---------------------------------------------------------------
 
 function withAlpha(color: string, alpha: number): string {
@@ -275,7 +292,8 @@ function dimmed(material: Material): Material {
 function applyHighlight() {
   if (!graph) return;
   const { nodes, links } = graph.graphData();
-  const lit = selectedId ? ancestorsOf(selectedId, links) : null;
+  // A child → parent link doesn't count as a path into the parent.
+  const lit = selectedId ? ancestorsOf(selectedId, links.filter((l: any) => !l.backward)) : null;
   const isLit = (l: any) => !lit || lit.has(endId(l.target));
   const base = (l: any) => l.color || '#999999';
   graph
@@ -1002,6 +1020,7 @@ function buildScene(container: HTMLElement) {
       console.info(`XR view: graph is ${((radius ?? 0) * 2).toFixed(2)} m across, cubes ${CUBE_EDGE_M * 1000} mm.`);
     });
   applyLayoutForces(graph);
+  applyBackwardStyle();
   graph.scale.setScalar(GRAPH_SCALE);
 
   anchor = new Group();
@@ -1161,6 +1180,25 @@ onBeforeUnmount(() => {
 .xr-button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+.control-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-strong);
+  font-size: 14px;
+  background-color: rgba(0, 0, 0, 0.5);
+  padding: 6px 10px;
+  border-radius: var(--radius);
+}
+
+.control-select select {
+  background-color: var(--color-bg-deep);
+  color: var(--color-text-strong);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: var(--radius);
+  padding: 2px 4px;
 }
 
 .hint-text {

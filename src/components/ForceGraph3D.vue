@@ -11,6 +11,13 @@
         {{ layoutSaved ? '✓ Layout saved' : 'Save layout' }}
       </button>
       
+      <label class="control-select" title="Edges from a node back to its parent, e.g. a confluence edge from a node that undoes its parent's alg">
+        Backward edges
+        <select v-model="displaySettings.backwardEdges">
+          <option v-for="(text, mode) in BACKWARD_EDGE_LABELS" :key="mode" :value="mode">{{ text }}</option>
+        </select>
+      </label>
+
       <!-- Hint for shift+drag -->
       <div class="hint-text">
         Hold <kbd>Shift</kbd> and drag to rotate cubes independently
@@ -40,18 +47,20 @@
       :link-opacity="1"
       :link-directional-arrow-length="7"
       :link-directional-arrow-rel-pos="1"
+      :link-visibility="backwardStyle.linkVisibility"
+      :link-three-object="backwardStyle.linkThreeObject"
       :renderer-config="{ logarithmicDepthBuffer: true, antialias: true }"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { useGraphDataStore } from '../stores/graphDataStore';
 import { useDisplaySettingsStore } from '../stores/displaySettingsStore';
 import { convertToForceGraphData, layoutPositions } from '../utils/graphConverter';
-import { applyLayoutForces } from '../utils/forceLayout';
+import { applyLayoutForces, backwardLinkStyle, BACKWARD_EDGE_LABELS } from '../utils/forceLayout';
 import { preloadTwisty3DNodes, getTwisty3DNode, clearTwisty3DCache, getAllPuzzleObjects } from '../utils/twisty3DNodeFactory';
 import { VueForceGraph3D } from 'vue-force-graph';
 import { Euler, Quaternion } from 'three';
@@ -78,6 +87,9 @@ const graphData = convertToForceGraphData(
   graphDataStore.nodes,
   graphDataStore.edges
 );
+
+// Links from a node back to its parent: shown, arrowhead only, or hidden.
+const backwardStyle = computed(() => backwardLinkStyle(displaySettings.backwardEdges));
 
 // Navigate back to 2D editor
 const goBack = () => {
@@ -322,6 +334,32 @@ onBeforeUnmount(() => {
 .control-button:active {
   transform: translateY(0);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.control-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: white;
+  font-size: 14px;
+  background-color: #191919;
+  padding: 6px 10px;
+  border-radius: 6px;
+  opacity: 0.5;
+  transition: opacity 0.2s ease;
+}
+
+.control-select:hover,
+.control-select:focus-within {
+  opacity: 1;
+}
+
+.control-select select {
+  background-color: #2a2a2a;
+  color: white;
+  border: 1px solid #444;
+  border-radius: 4px;
+  padding: 2px 4px;
 }
 
 .hint-text {

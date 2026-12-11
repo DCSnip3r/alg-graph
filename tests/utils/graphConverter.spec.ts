@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ancestorsOf } from '../../src/utils/graphConverter';
+import { ancestorsOf, markBackwardLinks, type ForceGraphLink } from '../../src/utils/graphConverter';
 
 describe('ancestorsOf', () => {
   // solved → a → b → c, solved → d, and a confluence link d → b. e is b's child.
@@ -30,5 +30,33 @@ describe('ancestorsOf', () => {
   it('terminates on cycles', () => {
     const cyclic = [...links, { source: 'c', target: 'a' }];
     expect(ancestorsOf('a', cyclic).has('c')).toBe(true);
+  });
+});
+
+describe('markBackwardLinks', () => {
+  const backwardOf = (links: ForceGraphLink[]) => {
+    markBackwardLinks(links);
+    return links.filter((l) => l.backward).map((l) => `${l.source}>${l.target}`);
+  };
+
+  it('marks a link from a child back to its parent', () => {
+    const links: ForceGraphLink[] = [
+      { source: 'solved', target: 'a' },
+      { source: 'a', target: 'b' },
+      { source: 'b', target: 'a', confluence: true },
+    ];
+    expect(backwardOf(links)).toEqual(['b>a']);
+  });
+
+  it('leaves links to further ancestors and other branches alone', () => {
+    // Like Sune Chain's last link, back to Solved from deep in the chain.
+    const links: ForceGraphLink[] = [
+      { source: 'solved', target: 'a' },
+      { source: 'a', target: 'b' },
+      { source: 'b', target: 'solved', confluence: true },
+      { source: 'solved', target: 'd' },
+      { source: 'd', target: 'b', confluence: true },
+    ];
+    expect(backwardOf(links)).toEqual([]);
   });
 });

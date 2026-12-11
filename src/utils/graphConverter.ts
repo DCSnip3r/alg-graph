@@ -19,6 +19,10 @@ export interface ForceGraphLink {
   target: string;
   label?: string;
   color?: string;
+  // A confluence edge (dashed in 2D): informational, not part of the alg tree.
+  confluence?: boolean;
+  // Points from a node back to its parent (markBackwardLinks).
+  backward?: boolean;
 }
 
 export interface ForceGraphData {
@@ -63,8 +67,10 @@ export function convertToForceGraphData(
       target: edge.target,
       label: String(algorithm),
       color: getColorForAlgorithm(String(algorithm)),
+      ...(edge.type === 'confluence' ? { confluence: true } : {}),
     };
   });
+  markBackwardLinks(forceLinks);
 
   return {
     nodes: forceNodes,
@@ -120,4 +126,15 @@ export function ancestorsOf(id: string, links: Array<{ source: any; target: any 
     }
   }
   return seen;
+}
+
+/**
+ * Marks links that point from a node back to its parent (the source of its incoming
+ * tree link), e.g. a confluence edge from a node that undoes its parent's alg. Drawn
+ * as-is it lies on top of the parent → child edge.
+ */
+export function markBackwardLinks(links: ForceGraphLink[]): void {
+  const parentOf = new Map<string, string>();
+  for (const l of links) if (!l.confluence) parentOf.set(endId(l.target), endId(l.source));
+  for (const l of links) l.backward = parentOf.get(endId(l.source)) === endId(l.target) || undefined;
 }

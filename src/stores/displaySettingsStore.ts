@@ -1,6 +1,10 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 
+// How the 3D views draw links from a node back to its parent (see markBackwardLinks):
+// as normal, arrowhead only (no line), or not at all.
+export type BackwardEdgeMode = 'show' | 'arrow' | 'hide';
+
 export const useDisplaySettingsStore = defineStore('displaySettings', () => {
   const showColorizedEdgeLabels = ref(true);
   const twistyVisualizationMode = ref("3D"); // Default visualization mode
@@ -15,6 +19,7 @@ export const useDisplaySettingsStore = defineStore('displaySettings', () => {
   const cubeRotationX = ref(0); // Independent cube rotation X axis (radians)
   const cubeRotationY = ref(0); // Independent cube rotation Y axis (radians)
   const cubeRotationZ = ref(0); // Independent cube rotation Z axis (radians)
+  const backwardEdges = ref<BackwardEdgeMode>('arrow');
 
   return {
     showColorizedEdgeLabels,
@@ -27,5 +32,6 @@ export const useDisplaySettingsStore = defineStore('displaySettings', () => {
     cubeRotationX,
     cubeRotationY,
     cubeRotationZ,
+    backwardEdges,
   };
 });
